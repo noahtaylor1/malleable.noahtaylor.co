@@ -43,10 +43,65 @@ Cancel, emergency stop, delete, and starting a print all ask first.
 
 ---
 
+## What this touches on the printer's computer
+
+Nothing in Klipper, and nothing that can brick anything. Worth knowing
+before you install it on a machine that already works:
+
+**It does not touch the printer's configuration.** `printer.cfg` is not
+read or written. Moonraker's config is not changed. Nothing is
+installed into either. The relay is an ordinary network client of
+Moonraker's API — the same API Mainsail and Fluidd already use, doing
+the same things they do. From Klipper's side it is just another client.
+
+**The safest way to try it is not to install anything.** Copy the
+folder somewhere, run `node server.mjs` in a terminal, and press
+Ctrl-C when you are done. That leaves no trace: no service, no boot
+change, no file outside the folder you copied.
+
+**It does not have to run on the printer's Pi at all.** Any machine on
+the shop network that can reach Moonraker will do — a laptop, a spare
+Pi, a NAS. Point `SEND_MOONRAKER` at `ginger.local:7125` instead of
+`localhost`. If you would rather not put anything new on a working
+printer, this is the answer; the only cost is that the relay is down
+when that other machine is off.
+
+Each further step is opt-in, and each is reversible:
+
+| Step | What it writes | How to undo it |
+|---|---|---|
+| Copy the folder | one directory | delete it |
+| `node server.mjs` | nothing | Ctrl-C |
+| systemd unit | one file in `/etc/systemd/system/` | `systemctl disable --now malleable-send`, delete the file |
+| `cloudflared` | a package and a service | uninstall the package |
+
+**The one real system change is Node itself.** If the Pi has no Node 22,
+installing it is a genuine change to the system — routine and
+reversible, but it is apt touching a working printer host. Running the
+relay on a different machine avoids it entirely. Check first with
+`node --version`; the relay also checks on startup and refuses to run
+with a clear message rather than failing halfway through a print.
+
+**What is worth caring about is not bricking but motion.** Once this is
+running, anyone with the operator token can heat the zone, move the
+head and cancel a print, from anywhere the relay is reachable. That is
+the point of it, and it is the part to be careful with — hence the
+required token, the confirmations, and the read-only token for anyone
+who only needs to watch. A wrong temperature target is a far more
+realistic way to spoil a day than anything the install does.
+
+---
+
 ## Running it
 
-Node 20 or newer, on any box that can see the printer — the Pi running
-Klipper is the obvious one.
+**Node 22 or newer**, on any box that can see the printer. Node 20 will
+not do: the relay uses Node's built-in WebSocket client, which arrived
+in 22. It checks on startup and says so rather than failing later.
+
+It does **not** have to be the printer's own computer. Anything on the
+shop network that can reach Moonraker works — a laptop, a spare Pi, a
+NAS. Running it somewhere else is the way to add this without touching
+a machine that is already working.
 
 ```sh
 cp send.config.example.json send.config.json

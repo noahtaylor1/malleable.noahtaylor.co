@@ -37,6 +37,25 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const UI = path.join(HERE, 'ui');
 
+/* The relay leans on three things the runtime has to bring: a
+   WebSocket CLIENT (Node 22+; Node 20 has none, and that is the one
+   that catches people, because a Klipper Pi is often on an older
+   Node), and FormData/Blob to rebuild an upload for Moonraker. Say so
+   plainly here rather than dying later with "WebSocket is not
+   defined" halfway through a print. */
+for(const [name, present] of [['WebSocket', typeof WebSocket],
+                              ['FormData',  typeof FormData],
+                              ['Blob',      typeof Blob]]){
+  if(present === 'undefined'){
+    console.error('\n  This needs Node 22 or newer. You are on ' + process.version +
+      ', which has no global ' + name + '.\n' +
+      '  Nothing has been changed. Either upgrade Node, or run this relay on\n' +
+      '  any other machine on the shop network that can reach the printer -\n' +
+      '  it does not have to be the printer\'s own computer.\n');
+    process.exit(1);
+  }
+}
+
 /* ── 1 · CONFIG ─────────────────────────────────────────────────────
    send.config.json beside this file, every key overridable by an
    environment variable, because systemd is easier to edit than JSON
