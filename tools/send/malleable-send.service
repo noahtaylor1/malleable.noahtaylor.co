@@ -1,0 +1,38 @@
+# Malleable Send — the shop relay, as a service.
+#
+#   sudo cp malleable-send.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now malleable-send
+#   journalctl -u malleable-send -f
+#
+# Edit User, WorkingDirectory and the token below to match the box this
+# runs on. If Moonraker is on this same machine, localhost:7125 is right.
+
+[Unit]
+Description=Malleable Send — G-code relay for the shop printer
+After=network-online.target moonraker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/malleable-send
+ExecStart=/usr/bin/node /home/pi/malleable-send/server.mjs
+Restart=always
+RestartSec=3
+
+Environment=SEND_MACHINE=Ginger G1
+Environment=SEND_MOONRAKER=localhost:7125
+Environment=SEND_PORT=7766
+# Replace this. Generate one with:  node -e "console.log(require('crypto').randomBytes(18).toString('base64url'))"
+Environment=SEND_TOKEN=CHANGE-ME
+# Optional second token that can watch but not touch:
+# Environment=SEND_VIEW_TOKEN=CHANGE-ME-TOO
+# Set this if you reach the relay through a Cloudflare Tunnel:
+# Environment=SEND_TRUST_PROXY=true
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -132,3 +132,16 @@ CT1 comes out at 0.0006 mm.
   the curve in its plane, not the whole solid.
 - A rule is a shift. Anything that has to rotate or scale with a parameter has
   to be written in the page by hand.
+
+---
+
+# Sending the result to the machine
+
+Everything above ends in a G-code file. `send/` is what carries it to
+the printer: a dependency-free Node relay that runs beside the Ginger,
+takes a file over the network, and reports progress and temperatures
+back to a page the operator can open from anywhere.
+
+It shares nothing with the chain above — it never reads the G-code, only
+moves it — so it is documented on its own in
+[`send/README.md`](send/README.md).

@@ -1,2 +1,5 @@
 .DS_Store
 .claude/
+
+# the shop relay's live config holds the operator token
+tools/send/send.config.json

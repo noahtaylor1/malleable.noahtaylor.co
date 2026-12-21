@@ -1,0 +1,19 @@
+{
+  "machine": "Ginger G1",
+  "moonraker": "ginger.local:7125",
+  "moonraker_key": "",
+
+  "host": "0.0.0.0",
+  "port": 7766,
+
+  "token": "PUT-A-LONG-RANDOM-STRING-HERE",
+  "view_token": "",
+  "session_days": 30,
+
+  "volumetric_e": true,
+  "max_upload_mb": 512,
+  "history_s": 1200,
+
+  "trust_lan": false,
+  "trust_proxy": false
+}
