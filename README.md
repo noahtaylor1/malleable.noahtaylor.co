@@ -33,10 +33,15 @@ GitHub Pages, free, no account changes needed.
    branch `main`, folder `/ (root)`.
 4. Same page, **Custom domain**: `malleable.noahtaylor.co`, Save, then
    tick **Enforce HTTPS** once it lets you.
-5. Wherever `noahtaylor.co` DNS lives (Squarespace), add one record:
+5. DNS lives at **Cloudflare** (`rudy`/`wren.ns.cloudflare.com`), not
+   Squarespace — add one record there:
    ```
-   Type: CNAME    Host: malleable    Value: noahtaylor1.github.io
+   Type: CNAME    Name: malleable    Target: noahtaylor1.github.io
+   Proxy status: DNS only (grey cloud)
    ```
+   Grey cloud matters. Proxied, GitHub cannot complete its DNS check or
+   issue the certificate. The apex records for `noahtaylor.co` are
+   already DNS only, so this matches them.
 
 `CNAME` in this repo already says `malleable.noahtaylor.co`, so step 4
 mostly confirms what is already there. DNS takes ten minutes to a day.
