@@ -404,8 +404,45 @@ function normalise(polys) {
   return polys.map(p => p.map(v => [(v[0] - c[0]) * s, (v[1] - c[1]) * s, (v[2] - c[2]) * s]));
 }
 
+/* The camera is a constant, so the turn can be measured in advance. */
+const TILT = -0.24, DIST = 4.6;
+
+/* A frame sized to the angle it happens to start on will clip at some other
+   angle — a long object swings wider on the diagonal, and perspective
+   magnifies whatever swings towards the lens. So project the whole
+   revolution once and union the frames. The box that comes back holds the
+   object at every angle, which makes the fit a constant: nothing swells,
+   drifts or loses its feet as it rotates. */
+function sweepBox(polys) {
+  const ct = Math.cos(TILT), st = Math.sin(TILT), STEPS = 72;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let k = 0; k < STEPS; k++) {
+    const a = k * TAU / STEPS, ca = Math.cos(a), sa = Math.sin(a);
+    for (const poly of polys) for (const v of poly) {
+      const x  =  v[0] * ca + v[2] * sa;
+      const zr = -v[0] * sa + v[2] * ca;
+      const y  =  v[1] * ct - zr * st;
+      const z  =  v[1] * st + zr * ct;
+      const s  = DIST / (DIST + z);
+      const sx = x * s, sy = y * s;
+      if (sx < x0) x0 = sx;
+      if (sx > x1) x1 = sx;
+      if (sy < y0) y0 = sy;
+      if (sy > y1) y1 = sy;
+    }
+  }
+  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2,
+           hw: (x1 - x0) / 2 || 1, hh: (y1 - y0) / 2 || 1 };
+}
+
 const CACHE = {};
-const shapeFor = key => (CACHE[key] || (CACHE[key] = normalise(SHAPES[key]())));
+function shapeFor(key) {
+  if (!CACHE[key]) {
+    const polys = normalise(SHAPES[key]());
+    CACHE[key] = { polys, box: sweepBox(polys) };
+  }
+  return CACHE[key];
+}
 
 /* ══════════════════════════════════════════════════════════════════════
    3 · RENDERER
@@ -437,12 +474,14 @@ function draw() {
   ctx.clearRect(0, 0, W, H);
   if (!current) return;
 
-  const polys = shapeFor(current);
-  const scale = Math.min(W * 0.62, H) * 0.56;
-  const cx = W / 2, cy = H / 2;
-  const tilt = -0.24, ct = Math.cos(tilt), st = Math.sin(tilt);
+  const { polys, box } = shapeFor(current);
+  /* Fit the swept box, not this frame: FILL leaves room for the bead's own
+     width and keeps the object off the stage's edges. */
+  const FILL = 0.84;
+  const scale = Math.min(W * 0.5 / box.hw, H * 0.5 / box.hh) * FILL;
+  const cx = W / 2 - box.cx * scale, cy = H / 2 + box.cy * scale;
+  const ct = Math.cos(TILT), st = Math.sin(TILT);
   const ca = Math.cos(angle), sa = Math.sin(angle);
-  const DIST = 4.6;
 
   ctx.lineWidth = 1;
   ctx.lineJoin = 'round';
