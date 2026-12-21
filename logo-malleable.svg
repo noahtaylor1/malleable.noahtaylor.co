@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 2000" width="2000" height="2000">
+  <title>Malleable Objects</title>
+  <!-- One continuous centreline: up, arch, down, U-turn, up, arch, down.
+       All joins are tangent, so the stroke runs smooth end to end.
+       Turn radius = arch radius = 100, so the three gaps are an even 76 apart.
+       Turn centre y 1298 + r 100 + half-stroke 62 = 1460 = the baseline,
+       so the bottom of the turn sits flush with the two outer feet. -->
+  <rect width="2000" height="2000" fill="#ffffff"/>
+  <path d="M 700 1460
+           L 700 778
+           A 100 100 0 0 1 900 778
+           L 900 1298
+           A 100 100 0 0 0 1100 1298
+           L 1100 778
+           A 100 100 0 0 1 1300 778
+           L 1300 1460"
+        fill="none" stroke="#000000" stroke-width="124" stroke-linecap="butt"/>
+</svg>

@@ -1,0 +1,2854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="/tint.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>Malleable S1</title>
+<style>
+/* Same plate-and-chrome identity as Malleable: strictly achromatic, Helvetica,
+   options bar over [rail | ruled viewport | inspector], status strip beneath. */
+:root{
+  --paper:#ffffff;
+  --ink:#000000;
+  --chrome:#ffffff;
+  --chrome-2:#f4f4f4;
+  --chrome-3:#e9e9e9;
+  --rule:rgba(0,0,0,.16);
+  --rule-soft:rgba(0,0,0,.08);
+  --t1:rgba(0,0,0,.92);
+  --t2:rgba(0,0,0,.56);
+  --t3:rgba(0,0,0,.34);
+  --guide:rgba(0,0,0,.78);
+  --sel:#000000;
+  --font:'Helvetica Neue',Helvetica,Arial,sans-serif;
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --nav-h:56px;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#000000;--ink:#ffffff;--chrome:#0b0b0b;--chrome-2:#161616;--chrome-3:#232323;
+  --rule:rgba(255,255,255,.18);--rule-soft:rgba(255,255,255,.09);
+  --t1:rgba(255,255,255,.94);--t2:rgba(255,255,255,.58);--t3:rgba(255,255,255,.34);
+  --guide:rgba(255,255,255,.82);--sel:#ffffff;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;padding-top:var(--nav-h);background:var(--chrome);color:var(--t1);
+  font:13px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+
+.site-nav{position:fixed;top:0;left:0;right:0;height:var(--nav-h);z-index:30;
+  display:flex;align-items:center;justify-content:space-between;padding:0 48px;
+  background:var(--chrome);border-bottom:1px solid var(--rule);font-family:var(--font)}
+.site-nav a{color:var(--t1);text-decoration:none;transition:color .15s var(--ease)}
+.site-nav a:hover{color:var(--t3)}
+.nav-logo{font-size:14px;font-weight:500;letter-spacing:.03em}
+.nav-links{display:flex;gap:32px;list-style:none;margin:0;padding:0;font-size:13px;letter-spacing:.02em}
+@media (max-width:900px) and (min-width:701px){.site-nav{padding:0 24px}.nav-links{gap:22px}}
+@media (max-width:700px){.site-nav{padding:0 20px}.nav-links li:not(.keep){display:none}}
+
+#app{display:grid;grid-template-columns:40px 1fr 264px;grid-template-rows:34px 1fr 24px;height:100%}
+
+#opts{grid-column:1/4;grid-row:1;background:var(--chrome);border-bottom:1px solid var(--rule);
+  display:flex;align-items:center;padding:0 10px 0 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+#opts::-webkit-scrollbar{display:none}
+#opts .tname{font-weight:500;letter-spacing:.18em;text-transform:uppercase;font-size:10px;
+  white-space:nowrap;flex:none;padding-right:12px;margin-right:12px;border-right:1px solid var(--rule);min-width:104px}
+#opts .ogrp{display:flex;align-items:center;gap:7px;flex:0 1 auto;min-width:0;padding-right:12px;margin-right:12px;
+  border-right:1px solid var(--rule-soft);animation:fadein .18s var(--ease)}
+#opts .ogrp:last-child{border-right:0}
+@keyframes fadein{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:none}}
+#opts label{font-size:10px;color:var(--t3);white-space:nowrap;text-transform:uppercase;letter-spacing:.18em}
+#opts output{font-size:12px;font-variant-numeric:tabular-nums;min-width:32px;text-align:right}
+#opts input[type=range]{flex:0 1 84px;width:84px;min-width:38px}
+
+#rail{grid-column:1;grid-row:2/4;background:var(--chrome);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 0;overflow-y:auto;scrollbar-width:none}
+#rail::-webkit-scrollbar{display:none}
+.tool{width:30px;height:30px;display:grid;place-items:center;border:1px solid transparent;flex:none;
+  background:none;border-radius:2px;cursor:pointer;color:var(--t1);position:relative;
+  transition:background .14s var(--ease),color .14s var(--ease)}
+.tool svg{width:17px;height:17px;display:block;transition:transform .16s var(--ease)}
+.tool:hover{background:var(--chrome-3)}
+.tool:hover svg{transform:scale(1.08)}
+.tool[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.tool[aria-pressed="true"] svg{transform:none}
+.tool:focus-visible{outline:1.5px solid var(--ink);outline-offset:1px}
+.rail-sep{width:18px;height:1px;background:var(--rule);margin:5px 0;flex:none}
+
+#stage{grid-column:2;grid-row:2;display:grid;grid-template-columns:18px 1fr;grid-template-rows:18px 1fr;
+  background:var(--chrome);min-width:0;min-height:0}
+#corner{background:var(--chrome-2);border-right:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+#rulerH{border-bottom:1px solid var(--rule);background:var(--chrome-2);display:block;width:100%;height:100%}
+#rulerV{border-right:1px solid var(--rule);background:var(--chrome-2);display:block;width:100%;height:100%}
+#view{position:relative;overflow:hidden;touch-action:none;background:var(--paper);min-width:0;min-height:0}
+#gl,#ov{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ov{pointer-events:none}
+#hint{position:absolute;right:12px;top:9px;font-size:11.5px;color:var(--t3);pointer-events:none;
+  user-select:none;text-align:right;max-width:60%}
+#perf{position:absolute;right:12px;top:27px;font-size:11px;color:var(--t3);pointer-events:none;
+  font-variant-numeric:tabular-nums}
+
+#panel{grid-column:3;grid-row:2/4;background:var(--chrome);border-left:1px solid var(--rule);
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.sect{border-bottom:1px solid var(--rule);padding:9px 11px}
+.sect h2{margin:0 0 9px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--t3);font-weight:400}
+.row{display:flex;align-items:center;gap:7px;margin-bottom:5px;min-width:0}
+.row:last-child{margin-bottom:0}
+.row label{flex:0 0 72px;font-size:12px;color:var(--t2);min-width:0}
+.row output{flex:0 0 34px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
+input[type=range]{flex:1;min-width:0;height:14px;-webkit-appearance:none;appearance:none;background:none;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:1px;background:var(--rule)}
+input[type=range]::-moz-range-track{height:1px;background:var(--rule)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:8px;height:8px;border-radius:50%;
+  background:var(--ink);margin-top:-3.5px;cursor:pointer;transition:transform .12s var(--ease)}
+input[type=range]::-moz-range-thumb{width:8px;height:8px;border:0;border-radius:50%;background:var(--ink);cursor:pointer}
+input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.35)}
+input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+.seg{display:flex;flex:1;border:1px solid var(--rule);border-radius:2px;overflow:hidden;min-width:0}
+.seg button{flex:1;min-width:0;padding:4px 2px;background:none;border:0;border-right:1px solid var(--rule);
+  cursor:pointer;font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--t2);white-space:nowrap;
+  transition:background .14s var(--ease),color .14s var(--ease)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.seg button:hover:not([aria-pressed="true"]){background:var(--chrome-3);color:var(--t1)}
+.btn{padding:5px 7px;background:none;border:1px solid var(--rule);border-radius:2px;cursor:pointer;
+  font-size:12px;font-weight:500;letter-spacing:.02em;flex:1;min-width:0;white-space:nowrap;
+  transition:background .14s var(--ease),color .14s var(--ease),border-color .14s var(--ease)}
+.btn:hover{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn:focus-visible,.seg button:focus-visible{outline:1.5px solid var(--ink);outline-offset:1px}
+.pf{display:flex;gap:4px}
+.pf button{flex:1;height:26px;display:grid;place-items:center;border:1px solid var(--rule);
+  border-radius:2px;background:none;cursor:pointer;transition:background .14s var(--ease)}
+.pf button svg{width:17px;height:17px}
+.pf button:hover{background:var(--chrome-3)}
+.chk{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--t2);cursor:pointer;padding:3px 0;user-select:none}
+.chk input{appearance:none;-webkit-appearance:none;width:10px;height:10px;border:1px solid var(--rule);
+  border-radius:1px;margin:0;flex:none;cursor:pointer;transition:background .14s var(--ease)}
+.chk input:checked{background:var(--ink);border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--chrome)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+/* THE FINISH. Twelve pigments and the raw print, as a grid of
+   swatches - the same grid, and the same twelve, as the other plates. */
+.swg{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.sw{aspect-ratio:1;border:1px solid var(--rule);border-radius:2px;padding:0;background:var(--paper);
+  cursor:pointer;transition:transform .12s var(--ease),box-shadow .12s var(--ease)}
+.sw:hover{transform:scale(1.1)}
+.sw[aria-pressed="true"]{box-shadow:0 0 0 1.5px var(--ink);border-color:var(--ink)}
+.sw:focus-visible{outline:1.5px solid var(--ink);outline-offset:2px}
+/* no pigment, struck through on the diagonal */
+.sw.raw{background:var(--paper);
+  background-image:linear-gradient(to top right,transparent calc(50% - .55px),
+    var(--t3) calc(50% - .55px),var(--t3) calc(50% + .55px),transparent calc(50% + .55px))}
+.txt{width:100%;background:none;border:0;border-bottom:1px solid var(--rule-soft);padding:4px 0;
+  font-size:12px;letter-spacing:.06em;min-width:0;transition:border-color .14s var(--ease)}
+.txt:focus{outline:none;border-bottom-color:var(--ink)}
+.hint{font-size:11.5px;line-height:1.6;color:var(--t3);margin:7px 0 0}
+#selnone{font-size:12px;color:var(--t3);line-height:1.6}
+
+#status{grid-column:2;grid-row:3;border-top:1px solid var(--rule);background:var(--chrome);
+  display:flex;align-items:center;gap:15px;padding:0 12px;font-size:11px;color:var(--t2);
+  letter-spacing:.02em;overflow:hidden;white-space:nowrap}
+#status b{font-weight:500;color:var(--t1)}
+#status span{font-variant-numeric:tabular-nums}
+#st-msg{color:var(--t1);transition:opacity .3s var(--ease)}
+#drawer{display:none}
+
+@media (max-width:880px){
+  #app{grid-template-columns:1fr;grid-template-rows:34px 36px 1fr 24px}
+  #opts{grid-column:1;grid-row:1;padding-left:max(12px,env(safe-area-inset-left,0px));
+    padding-right:max(12px,env(safe-area-inset-right,0px))}
+  #rail{grid-column:1;grid-row:2;flex-direction:row;border-right:0;border-bottom:1px solid var(--rule);
+    padding:0 max(6px,env(safe-area-inset-left,0px));overflow-x:auto;overflow-y:hidden}
+  .rail-sep{width:1px;height:18px;margin:0 4px}
+  #stage{grid-column:1;grid-row:3}
+  #status{grid-column:1;grid-row:4;padding-left:max(11px,env(safe-area-inset-left,0px));
+    padding-right:max(11px,env(safe-area-inset-right,0px))}
+  #panel{position:fixed;right:0;bottom:24px;top:calc(70px + var(--nav-h));width:min(248px,86vw);z-index:5;
+    transform:translateX(102%);transition:transform .22s var(--ease);box-shadow:-8px 0 26px rgba(0,0,0,.18)}
+  #panel.open{transform:none}
+  #drawer{display:grid;place-items:center;position:fixed;right:10px;bottom:34px;z-index:6;
+    width:36px;height:36px;border-radius:50%;background:var(--ink);color:var(--paper);border:0;cursor:pointer;
+    box-shadow:0 2px 10px rgba(0,0,0,.3)}
+  #drawer svg{width:17px;height:17px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <a href="/" class="nav-logo" style="display:inline-flex;align-items:center;gap:9px" aria-label="Malleable — index"><svg viewBox="638 616 724 844" width="13" height="15" fill="none" aria-hidden="true"><path d="M 700 1460 L 700 778 A 100 100 0 0 1 900 778 L 900 1298 A 100 100 0 0 0 1100 1298 L 1100 778 A 100 100 0 0 1 1300 778 L 1300 1460" stroke="currentColor" stroke-width="124"/></svg><span>Malleable</span></a>
+  <ul class="nav-links">
+    <li class="keep"><a href="/cl1/">CL1</a></li>
+    <li><a href="/pl1/">PL1</a></li>
+    <li><a href="/ct1/">CT1</a></li>
+    <li><a href="/im1/">IM1</a></li>
+    <li><a href="https://noahtaylor.co/" target="_blank" rel="noopener">Noah Taylor ↗</a></li>
+  </ul>
+</nav>
+
+<div id="app">
+  <div id="opts"></div>
+  <nav id="rail" aria-label="Tools"></nav>
+
+  <div id="stage">
+    <div id="corner"></div>
+    <svg id="rulerH" aria-hidden="true"></svg>
+    <svg id="rulerV" aria-hidden="true"></svg>
+    <div id="view">
+      <canvas id="gl"></canvas>
+      <svg id="ov" aria-hidden="true"></svg>
+      <div id="hint"></div>
+      <div id="perf"></div>
+    </div>
+  </div>
+
+  <aside id="panel" aria-label="Inspector"></aside>
+
+  <div id="status">
+    <span>X <b id="st-x">0</b></span>
+    <span>Y <b id="st-y">0</b></span>
+    <span><b id="st-view">ELEVATION</b></span>
+    <span>RIBBONS <b id="st-n">0</b></span>
+    <span id="st-fit"></span>
+    <span id="st-msg"></span>
+  </div>
+</div>
+<button id="drawer" aria-label="Toggle inspector"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5h12M3 9h12M3 13h12"/></svg></button>
+
+<script>
+"use strict";
+(() => {
+
+/* ══════════════════════════════════════════════════════════════════
+   MALLEABLE S1 — ribbon shelves
+   ------------------------------------------------------------------
+   You draw a toolpath on the wall in elevation. The stroke is the real
+   width of the material: two 3 mm beads laid side by side with a
+   half-millimetre of overlap, so 5.5 mm across. The shelf is that
+   path given depth off the wall, and the depth is the print height -
+   it lies on the bed and climbs in one unbroken spiral, exactly the
+   way the squiggle on the wall was made.
+
+   One scene unit is one centimetre.
+   ══════════════════════════════════════════════════════════════════ */
+const MM = 1/10;
+const BUILD = 250;                 // the design envelope, all three axes, in mm
+const FIELD_N = 768;               // baked field, texels a side
+const MAXRIB = 8;                  // ribbons the shader carries
+const MAXSEG = 1400;               // segments one ribbon's path may hold
+const PAD = 1.2;                   // units of empty field around a ribbon
+let uid = 1;
+
+const S = {
+  ribs:[], sel:new Set(), tool:'curve',
+  tx:0, ty:0, tz:5, scale:52,
+  az:0, el:0,                      // the elevation is home; a tilt springs back to it
+  bead:5, spread:6, layer:2.5, lap:0.5,   // mm - the Ginger's nozzle, what it lays, how tall
+  depth:110,                       // mm off the wall, which is the print height
+  blend:7, corner:16,              // mm
+  inlet:0,                         // mm - air at the stop; zero and the two beads touch
+  ortho:true, orthoTol:12, runMin:22, hold:false,
+  /* One plane, the same at every zoom and whatever is on it. */
+  wall:true, wallBox:[-4000,-4000,4000,4000],
+  shade:0, tone:0.20, ambient:0.10, seam:0.45, edges:false, relief:0.30,
+  roll:1.1, crown:0.22,
+  steps:132, plate:true, invert:false, path:false,
+  cap1:'MALLEABLE', cap2:'ribbon.s1', cap3:'nr.001'
+};
+/* The twelve pigments come from tint.js, which every page on the site
+   loads, so the colour chosen here is the colour the other plates are
+   wearing when you get to them. */
+const FIN = (window.Finish && window.Finish.list) || [{ name:'Raw', hex:null }];
+const finName = h => (FIN.find(c => c.hex === h) || FIN[0]).name;
+const finRGB = h => [parseInt(h.slice(1,3),16)/255, parseInt(h.slice(3,5),16)/255,
+                     parseInt(h.slice(5,7),16)/255, 1];
+const finMat = h => h ? finRGB(h) : [0,0,0,0];
+S.col = window.Finish ? window.Finish.get() : null;
+function setFinish(hex){
+  S.col = hex;
+  if(window.Finish) window.Finish.set(hex);
+  sync();
+  say('Finish \u00b7 ' + finName(hex));
+}
+/* the same choice made on another plate, or in another tab */
+window.addEventListener('finishchange', e => {
+  const c = (e.detail && e.detail.color) || null;
+  if(c === S.col) return;
+  S.col = c; sync();
+});
+
+const A = { scale:52, az:0, el:0, tx:0, ty:0, tz:5, pitch:0.15 };
+
+let msgTimer = 0;
+function say(t){
+  const e = document.getElementById('st-msg');
+  e.textContent = t; e.style.opacity = '1';
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => { e.style.opacity = '0'; }, 2400);
+}
+
+/* ── the numbers the stroke is made of ─────────────────────────────
+   Two beads, overlapped, is the wall. Everything else follows from it:
+   the stroke you draw with, where the two passes run, and how far the
+   toolpath sits inside the edge you see.                            */
+/* The opening is 5mm but the clay slumps on the way down, so what
+   lands is 6mm across. Every distance here - how wide the stroke is,
+   where the two passes run, how far the path sits inside the edge you
+   drew - is a distance between laid beads, so all of them are measured
+   in the laid width, never the nozzle's. */
+const BW       = () => Math.max(S.bead, S.spread);           // 6.0 at the defaults
+const strokeMM = () => Math.max(BW(), 2*BW() - S.lap);       // 11.5 at the defaults
+const halfW    = () => strokeMM()*MM/2;                      // units
+const passOff  = () => (BW() - S.lap)*MM/2;                  // +-2.75 mm
+const insetU   = () => BW()*MM/2;                            // half a bead in from the edge
+const blendR   = () => Math.min(S.blend, 16)*MM;             // the arc kernel's radius IS r
+/* Far enough along the path that a neighbouring stretch is not just
+   'the line itself' a moment earlier. Below this the blend would eat
+   its own tail and fatten every straight. */
+const gapS     = () => 2*(blendR() + halfW()) + 1.0;
+
+/* ── the inlet ─────────────────────────────────────────────────────
+   A spiral vase is one unbroken loop, so the profile it climbs has to
+   be one unbroken loop too. A drawing that closes a void around itself
+   is not: it is an outside and an island of inside, and no single line
+   can trace both. The old answer was to splice them - run the line in
+   along the shortest neck and straight back out a bead away, a seam
+   doubled on itself, which is the pinch in the print.
+   The honest answer is to cut. Take a slit out of the neck, the width
+   of a bead or two, and the void is not enclosed any more: it is a bay
+   off the outside, and one line walks in, round it and back out. The
+   path jogs in and out where the slit is, and the slit is a feature -
+   a notch you can see on the edge - not an artefact.                */
+/* Zero clearance is the normal case: the two ends come to a kiss, and
+   each lays its bead half a bead off its own face, so the two beads
+   touch and nothing is laid twice.
+   How the end is shaped matters more than how wide the gap is. Cut a
+   slot of the stroke's own width clean across the arm and the ends
+   are flat, with a blob of fillet at each corner. Cut it a stroke
+   wider and give each end back a disc of the stroke's radius, and the
+   end is a semicircle - which is how a drawn line ends. Two of those,
+   kissing, leave a lens of air either side of the touch: the little
+   opening, and the turn the path takes round it is the same turn it
+   takes round the end of any line. */
+const inletGap  = () => Math.max(0.05, S.inlet)*MM;   // a kiss is a hairline, never nothing
+const inletHalf = () => inletGap()/2;
+const MAXCUT = 8;
+/* material MINUS the slot, PLUS the cap a stopped end is owed. The
+   slot is lopsided on purpose: a stroke deep on the side that stops,
+   so a disc fits inside it, and a hairline on the side that stays, so
+   the crossing keeps the shape it had. */
+function cutInlets(d, x, y, cuts){
+  if(!cuts) return d;
+  for(let i=0;i<cuts.length;i++){
+    const c = cuts[i];
+    const vx=c[2]-c[0], vy=c[3]-c[1], L=Math.hypot(vx,vy);
+    if(!(L > 1e-9)) continue;
+    const ex=vx/L, ey=vy/L, nx=-ey, ny=ex;
+    const px=x-c[0], py=y-c[1];
+    const u = px*ex + py*ey, q = px*nx + py*ny;
+    d = Math.max(d, Math.min(Math.min(u, L-u), Math.min(q + c[8], c[9] - q)));
+    if(c[10] > 0) d = Math.min(d, Math.hypot(x-c[4], y-c[5]) - c[10]);
+    if(c[11] > 0) d = Math.min(d, Math.hypot(x-c[6], y-c[7]) - c[11]);
+  }
+  return d;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   1 · CURVE WORK
+   ══════════════════════════════════════════════════════════════════ */
+/* The hand is not a way in here any more: a path is placed, not
+   drawn, so the fairing that took the tremor out of a drawn line has
+   nothing left to take it out of. */
+function rdpKeep(v, eps){
+  const n = v.length;
+  if(n < 3) return v.map((_,i)=>i);
+  const keep = new Uint8Array(n);
+  keep[0] = keep[n-1] = 1;
+  const st = [[0,n-1]];
+  while(st.length){
+    const [a,b] = st.pop();
+    if(b <= a+1) continue;
+    const ax=v[a].x, ay=v[a].y, ex=v[b].x-ax, ey=v[b].y-ay, L2=ex*ex+ey*ey;
+    let far=-1, fd=eps;
+    for(let i=a+1;i<b;i++){
+      const px=v[i].x-ax, py=v[i].y-ay;
+      const t = L2 > 1e-18 ? Math.max(0, Math.min(1, (px*ex+py*ey)/L2)) : 0;
+      const d = Math.hypot(px-ex*t, py-ey*t);
+      if(d > fd){ fd = d; far = i; }
+    }
+    if(far < 0) continue;
+    keep[far] = 1; st.push([a,far],[far,b]);
+  }
+  const out = [];
+  for(let i=0;i<n;i++) if(keep[i]) out.push(i);
+  return out;
+}
+const rdp = (v, eps) => rdpKeep(v, eps).map(i => ({x:v[i].x, y:v[i].y}));
+/* Round every interior corner with a tangent arc. The radius is clamped
+   so two fillets on a short segment cannot overrun one another - which
+   is also why a dense curve passes through this untouched. */
+function filletPoly(v, r){
+  const n = v.length;
+  if(n < 3 || r <= 1e-4) return v.map(q => ({x:q.x, y:q.y}));
+  const out = [{x:v[0].x, y:v[0].y}];
+  for(let i=1;i<n-1;i++){
+    const a=v[i-1], b=v[i], c=v[i+1];
+    let v1x=a.x-b.x, v1y=a.y-b.y, v2x=c.x-b.x, v2y=c.y-b.y;
+    const l1=Math.hypot(v1x,v1y)||1e-6, l2=Math.hypot(v2x,v2y)||1e-6;
+    v1x/=l1; v1y/=l1; v2x/=l2; v2y/=l2;
+    const ang = Math.acos(Math.max(-1, Math.min(1, v1x*v2x + v1y*v2y)));
+    if(ang < 0.02 || ang > Math.PI-0.035){ out.push({x:b.x, y:b.y}); continue; }
+    const half = Math.tan(ang/2);
+    const t = Math.min(r/half, l1*0.5, l2*0.5);
+    const rr = t*half;
+    let bx=v1x+v2x, by=v1y+v2y;
+    const bl=Math.hypot(bx,by)||1e-6; bx/=bl; by/=bl;
+    const dc = rr/Math.sin(ang/2);
+    const cx = b.x+bx*dc, cy = b.y+by*dc;
+    const p1x=b.x+v1x*t, p1y=b.y+v1y*t, p2x=b.x+v2x*t, p2y=b.y+v2y*t;
+    let a1 = Math.atan2(p1y-cy, p1x-cx), a2 = Math.atan2(p2y-cy, p2x-cx);
+    let d = a2-a1;
+    while(d >  Math.PI) d -= 2*Math.PI;
+    while(d < -Math.PI) d += 2*Math.PI;
+    const steps = Math.max(2, Math.ceil(Math.abs(d)/0.17));
+    for(let j=0;j<=steps;j++){
+      const th = a1 + d*j/steps;
+      out.push({x:cx+Math.cos(th)*rr, y:cy+Math.sin(th)*rr});
+    }
+  }
+  out.push({x:v[n-1].x, y:v[n-1].y});
+  return out;
+}
+function densify(v, step){
+  if(v.length < 2) return v.map(q => ({x:q.x,y:q.y}));
+  const out = [{x:v[0].x, y:v[0].y}];
+  for(let i=1;i<v.length;i++){
+    const a=v[i-1], b=v[i];
+    const L = Math.hypot(b.x-a.x, b.y-a.y);
+    const k = Math.max(1, Math.round(L/step));
+    for(let j=1;j<=k;j++) out.push({x:a.x+(b.x-a.x)*j/k, y:a.y+(b.y-a.y)*j/k});
+  }
+  return out;
+}
+
+/* ── orthogonal snap ───────────────────────────────────────────────
+   A run long enough to have been meant - not a wobble - that falls
+   within a few degrees of flat or plumb is pulled onto the axis. The
+   chain has to stay joined while that happens, so the constraint and a
+   weak spring back to where the hand actually went are relaxed against
+   each other, and the last passes are constraint only, which is what
+   makes the straights exactly straight.
+   Corners are never squared off here: they are rounded afterwards.  */
+function orthoSnap(v, tolDeg, runMinMM, straight, devMax){
+  const n = v.length;
+  const lock = new Array(Math.max(0,n-1)).fill(0);
+  if(n < 2) return { p:v.map(q=>({x:q.x,y:q.y})), lock };
+  const tol = tolDeg*Math.PI/180, runMin = runMinMM*MM;
+  for(let i=0;i<n-1;i++){
+    const dx=v[i+1].x-v[i].x, dy=v[i+1].y-v[i].y;
+    if(Math.hypot(dx,dy) < runMin) continue;
+    if(straight && straight[i] > devMax) continue;
+    const a = Math.atan2(Math.abs(dy), Math.abs(dx));
+    if(a < tol) lock[i] = 1;
+    else if(a > Math.PI/2 - tol) lock[i] = 2;
+  }
+  if(!lock.some(Boolean)) return { p:v.map(q=>({x:q.x,y:q.y})), lock };
+  const p = v.map(q=>({x:q.x,y:q.y})), home = v.map(q=>({x:q.x,y:q.y}));
+  for(let it=0; it<90; it++){
+    const pull = it < 55 ? 0.07 : 0;
+    for(let i=0;i<n-1;i++){
+      if(!lock[i]) continue;
+      const a=p[i], b=p[i+1];
+      if(lock[i] === 1){ const m=(a.y+b.y)/2; a.y=m; b.y=m; }
+      else             { const m=(a.x+b.x)/2; a.x=m; b.x=m; }
+    }
+    if(pull) for(let i=0;i<n;i++){
+      p[i].x += (home[i].x-p[i].x)*pull;
+      p[i].y += (home[i].y-p[i].y)*pull;
+    }
+  }
+  return { p, lock };
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   2 · RIBBONS
+   ══════════════════════════════════════════════════════════════════ */
+function mkRib(raw, mode){
+  const o = { id:uid++, raw:raw.map(q=>({x:q.x, y:q.y})), mode:mode||'curve',
+              depth:S.depth, pts:[], segs:[], cum:[], box:[0,0,0,0], len:0, dirty:true };
+  build(o);
+  return o;
+}
+/* ── control points ────────────────────────────────────────────────
+   A degree-three B-spline on the points as placed: the curve is
+   pulled towards them rather than threaded through them, which is
+   what makes it fair, and it holds the first and last exactly, and
+   leaves each end tangent to its first span. Fewer than four points
+   and the degree comes down to what they can carry, so three points
+   are a parabola and two are a line - the same thing Rhino does.
+   Bring the last point back onto the first and it closes periodic,
+   with no corner at the join. */
+function bspline(cps, deg, per){
+  const n = cps.length;
+  if(n < 2) return cps.map(q => ({x:q.x, y:q.y}));
+  const P = cps.map(q => ({x:q.x, y:q.y}));
+  const p = Math.min(deg, (per ? n : n-1));
+  if(p < 1) return P;
+  let C = P, lo, hi, U;
+  if(per){
+    C = P.concat(P.slice(0, p));                 // wrap, so the join is just another span
+    U = []; for(let i=0;i<C.length+p+1;i++) U.push(i);
+    lo = U[p]; hi = U[C.length];
+  } else {
+    const m = n + p + 1;
+    U = new Array(m);
+    for(let i=0;i<=p;i++) U[i] = 0;
+    for(let i=p+1;i<n;i++) U[i] = i - p;
+    for(let i=n;i<m;i++) U[i] = n - p;
+    lo = 0; hi = n - p;
+  }
+  const N = C.length;
+  const spanOf = u => {
+    if(u >= U[N]) return N-1;
+    let a = p, b = N;
+    while(b - a > 1){ const mid = (a+b) >> 1; if(U[mid] <= u) a = mid; else b = mid; }
+    return a;
+  };
+  const at = u => {
+    const k = spanOf(u), d = [];
+    for(let j=0;j<=p;j++){ const q = C[k-p+j]; d.push({x:q.x, y:q.y}); }
+    for(let r=1;r<=p;r++) for(let j=p;j>=r;j--){
+      const i = k - p + j;
+      const den = U[i+p-r+1] - U[i];
+      const a = den > 1e-12 ? (u - U[i])/den : 0;
+      d[j] = { x:(1-a)*d[j-1].x + a*d[j].x, y:(1-a)*d[j-1].y + a*d[j].y };
+    }
+    return d[p];
+  };
+  const steps = Math.max(24, Math.min(1400, Math.round((hi - lo)*26)));
+  const out = [];
+  for(let i=0;i<=steps;i++) out.push(at(lo + (hi-lo)*i/steps));
+  if(per) out[out.length-1] = { x:out[0].x, y:out[0].y };
+  return out;
+}
+/* Closed if the hand brought the last point home. */
+const curveShut = v => v.length > 3 && Math.hypot(v[0].x - v[v.length-1].x, v[0].y - v[v.length-1].y) < 1e-6;
+function build(o){
+  let v = o.raw.map(q=>({x:q.x, y:q.y}));
+  if(v.length >= 2){
+    if(o.mode === 'curve'){
+      /* Nothing is faired, snapped or filletted here: the points are
+         the drawing, and the curve through them is what they say. */
+      const shut = curveShut(v);
+      v = bspline(shut ? v.slice(0, -1) : v, 3, shut);
+    } else {
+      /* Clicked vertices are straight by intent, so these are coarse
+         enough for a tangent fillet to do the rounding. */
+      let lock = new Array(Math.max(0,v.length-1)).fill(1);
+      if(S.ortho){ const r = orthoSnap(v, S.orthoTol, 6, null, 0); v = r.p; lock = r.lock.map(()=>1); }
+      v = filletPoly(v, S.corner*MM);
+    }
+    v = rdp(densify(v, 0.08), 0.012);
+    let guard = 0;
+    while(v.length > MAXSEG && guard++ < 6) v = rdp(v, 0.012*Math.pow(2.4, guard));
+    if(v.length > MAXSEG) v = v.filter((_,i) => i%2 === 0 || i === v.length-1);
+  }
+  o.pts = v;
+  const segs = [], cum = [0];
+  for(let i=1;i<v.length;i++) cum.push(cum[i-1] + Math.hypot(v[i].x-v[i-1].x, v[i].y-v[i-1].y));
+  for(let i=0;i<v.length-1;i++)
+    segs.push({ ax:v[i].x, ay:v[i].y, bx:v[i+1].x, by:v[i+1].y, s0:cum[i], s1:cum[i+1] });
+  o.segs = segs; o.cum = cum; o.len = cum[cum.length-1] || 0;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const q of v){ x0=Math.min(x0,q.x); x1=Math.max(x1,q.x); y0=Math.min(y0,q.y); y1=Math.max(y1,q.y); }
+  if(!v.length){ x0=y0=x1=y1=0; }
+  const m = halfW() + blendR() + PAD;
+  /* The baked square has to be square, or the two axes would resolve at
+     different scales and a horizontal edge would read coarser than a
+     vertical one. */
+  const cx=(x0+x1)/2, cy=(y0+y1)/2;
+  const hs = Math.max(x1-x0, y1-y0)/2 + m;
+  o.box = [cx-hs, cy-hs, cx+hs, cy+hs];
+  o.inner = [x0,y0,x1,y1];
+  o.dirty = true;
+  o.inlets = null;
+  o.gaps = null;
+  o.live = null;
+  o.open = 0;
+  o.field = null;
+  o.tp = null;
+}
+function ribSize(o){
+  const h = halfW()/MM;
+  return { w:(o.inner[2]-o.inner[0])/MM + 2*h, h:(o.inner[3]-o.inner[1])/MM + 2*h, d:o.depth };
+}
+function translate(o, dx, dy){
+  for(const q of o.raw){ q.x += dx; q.y += dy; }
+  for(const q of o.pts){ q.x += dx; q.y += dy; }
+  for(const s of o.segs){ s.ax+=dx; s.ay+=dy; s.bx+=dx; s.by+=dy; }
+  o.box[0]+=dx; o.box[2]+=dx; o.box[1]+=dy; o.box[3]+=dy;
+  o.inner[0]+=dx; o.inner[2]+=dx; o.inner[1]+=dy; o.inner[3]+=dy;
+  if(o.inlets) for(const c of o.inlets) for(let i=0;i<8;i+=2){ c[i]+=dx; c[i+1]+=dy; }
+  if(o.tp) for(const q of o.tp){ q.x+=dx; q.y+=dy; }
+  o.live = null;                               // arclengths travel; coordinates do not
+  /* A move is a move: the same field and the same cuts, carried along
+     with the box, so nothing has to be looked for or baked again. */
+  o.field = (o.inlets || o.gaps) ? fieldFn(o) : null;
+}
+
+/* ── the field, on the CPU ─────────────────────────────────────────
+   The same two-pass distance the GPU bakes, point by point, for the
+   slicer. A uniform grid of segment buckets keeps it quick, and the
+   search is capped: past thirty millimetres the answer is only ever
+   'outside', and the contour never goes looking there.              */
+/* How much of the blend two strands have earned. Running alongside,
+   they are a scroll closing on itself and the fillet is the point: it
+   carries one into the other instead of leaving a crease the nozzle
+   cannot reach. Crossing, they are a knot, and a knot is two lines
+   laid over each other - the one that loops back is not carried into
+   the one it crosses, it meets it in a corner. The sine between them
+   tells which, and the handover is soft so nothing snaps as a curve
+   turns through it: whole below about twelve degrees, down to the
+   knot's own by thirty.
+   Down to, not away. A knot is a corner, but a corner taken to a
+   point is one the nozzle cannot walk: the pass that turns into it
+   has to come round inside the bead it has just laid. So the arms of
+   a crossing keep a fillet of their own, small enough to read as a
+   corner and wide enough that the turn is a turn. What stays sharp
+   is the one place it should - where a stopped end kisses the strand
+   it crossed, and carrying one into the other would weld shut the
+   very gap the stop was taken to open. */
+const knotR = () => Math.min(blendR(), halfW()*0.8);
+function lean(p, q){
+  const ax=p.bx-p.ax, ay=p.by-p.ay, bx=q.bx-q.ax, by=q.by-q.ay;
+  const la=Math.hypot(ax,ay), lb=Math.hypot(bx,by);
+  if(!(la > 1e-9) || !(lb > 1e-9)) return 0;
+  const sn = Math.abs(ax*by - ay*bx)/(la*lb);
+  const t = Math.max(0, Math.min(1, (sn - 0.20)/0.30));
+  return t*t*(3 - 2*t);
+}
+function fieldFn(o){
+  const segs = liveSegs(o), box = o.box;
+  const cell = 1.0, CAP = 3;
+  const nx = Math.max(1, Math.ceil((box[2]-box[0])/cell));
+  const ny = Math.max(1, Math.ceil((box[3]-box[1])/cell));
+  const bins = new Array(nx*ny);
+  for(let i=0;i<nx*ny;i++) bins[i] = [];
+  const ci = x => Math.max(0, Math.min(nx-1, Math.floor((x-box[0])/cell)));
+  const cj = y => Math.max(0, Math.min(ny-1, Math.floor((y-box[1])/cell)));
+  segs.forEach((s,i) => {
+    const j0=cj(Math.min(s.ay,s.by)), j1=cj(Math.max(s.ay,s.by));
+    const q0=ci(Math.min(s.ax,s.bx)), q1=ci(Math.max(s.ax,s.bx));
+    for(let j=j0;j<=j1;j++) for(let q=q0;q<=q1;q++) bins[j*nx+q].push(i);
+  });
+  const half = halfW(), kr = blendR(), gap = gapS();
+  const cuts = o.inlets && o.inlets.length ? o.inlets : null;
+  /* Arclength as the line that is left measures it: the stretch taken
+     out of it does not count towards how far apart two strands are.
+     So the two sides of a stop read as what they are - this same line
+     a moment earlier - and are never blended into each other, however
+     long the stretch between them was. */
+  const trims = (o.gaps && o.gaps.length) ? o.gaps : null;
+  const sepS = trims ? (u, w) => {
+    const lo = Math.min(u,w), hi = Math.max(u,w);
+    let d = hi - lo;
+    for(let i=0;i<trims.length;i++){
+      const o0 = Math.max(lo, trims[i][0]), o1 = Math.min(hi, trims[i][1]);
+      if(o1 > o0) d -= o1 - o0;
+    }
+    return d;
+  } : (u, w) => Math.abs(u - w);
+  /* And a stopped end is never carried into anything. Where the line
+     stops, every point of the cap answers with the same arclength -
+     the one the stretch was taken at - so asking whether a strand is
+     within a bead of that boundary is asking whether it is the cap.
+     Fillet it and the kiss welds shut, and the gap the stop was taken
+     to open closes again. */
+  const capS = passOff();
+  const atEnd = trims ? u => {
+    for(let i=0;i<trims.length;i++)
+      if(Math.abs(u - trims[i][0]) < capS || Math.abs(u - trims[i][1]) < capS) return true;
+    return false;
+  } : () => false;
+  const sd = (s, x, y) => {
+    const vx=s.bx-s.ax, vy=s.by-s.ay, wx=x-s.ax, wy=y-s.ay;
+    const L2=vx*vx+vy*vy;
+    const t = L2 > 1e-14 ? Math.max(0, Math.min(1, (wx*vx+wy*vy)/L2)) : 0;
+    return { d:Math.hypot(wx-vx*t, wy-vy*t), s:s.s0+(s.s1-s.s0)*t };
+  };
+  const raw = (x,y) => {
+    const i0=ci(x), j0=cj(y);
+    let d1=1e9, s1=0, n1=-1;
+    for(let R=0; R<=CAP; R++){
+      if(d1 < 1e8 && (R-1)*cell > d1) break;
+      for(let j=j0-R;j<=j0+R;j++){
+        if(j<0||j>=ny) continue;
+        for(let q=i0-R;q<=i0+R;q++){
+          if(q<0||q>=nx) continue;
+          if(R>0 && Math.abs(j-j0)!==R && Math.abs(q-i0)!==R) continue;
+          const bin = bins[j*nx+q];
+          for(let b=0;b<bin.length;b++){
+            const r = sd(segs[bin[b]], x, y);
+            if(r.d < d1){ d1 = r.d; s1 = r.s; n1 = bin[b]; }
+          }
+        }
+      }
+    }
+    if(d1 > 1e8) return CAP*cell;
+    const a = d1 - half;
+    if(!(kr > 1e-5) || a >= kr) return a;
+    const reach = d1 + kr + cell;
+    const qa=ci(x-reach), qb=ci(x+reach), ja=cj(y-reach), jb=cj(y+reach);
+    let d2 = 1e9, n2 = -1, s2 = 0;
+    for(let j=ja;j<=jb;j++) for(let q=qa;q<=qb;q++){
+      const bin = bins[j*nx+q];
+      for(let b=0;b<bin.length;b++){
+        const r = sd(segs[bin[b]], x, y);
+        if(r.d < d2 && sepS(r.s, s1) >= gap){ d2 = r.d; n2 = bin[b]; s2 = r.s; }
+      }
+    }
+    if(n2 < 0 || atEnd(s1) || atEnd(s2)) return a;
+    const krL = kr - (kr - Math.min(kr, knotR()))*lean(segs[n1], segs[n2]);
+    if(!(krL > 1e-5) || a >= krL) return a;
+    const bb = d2 - half;
+    const ua = Math.max(krL-a, 0), ub = Math.max(krL-bb, 0);
+    return Math.max(krL, Math.min(a, bb)) - Math.hypot(ua, ub);
+  };
+  return cuts ? (x,y) => cutInlets(raw(x,y), x, y, cuts) : raw;
+}
+/* ── where to cut ──────────────────────────────────────────────────
+   A tube of even width traps nothing unless it runs back over itself,
+   so before contouring anything, ask the cheap question: does the line
+   ever come within a stroke of a stretch of itself it has long since
+   left behind? Nearly every drawing answers no, and skips the march. */
+function ptSegD(px, py, ax, ay, bx, by){
+  const vx = bx-ax, vy = by-ay, L2 = vx*vx + vy*vy;
+  let t = L2 > 1e-18 ? ((px-ax)*vx + (py-ay)*vy)/L2 : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return Math.hypot(px - (ax+vx*t), py - (ay+vy*t));
+}
+/* Closest the two segments come, zero where they cross. */
+function segSegD(ax, ay, bx, by, cx, cy, dx, dy){
+  const rx = bx-ax, ry = by-ay, sx = dx-cx, sy = dy-cy;
+  const den = rx*sy - ry*sx;
+  if(Math.abs(den) > 1e-14){
+    const ex = cx-ax, ey = cy-ay;
+    const t = (ex*sy - ey*sx)/den, u = (ex*ry - ey*rx)/den;
+    if(t >= 0 && t <= 1 && u >= 0 && u <= 1) return 0;
+  }
+  return Math.min(ptSegD(ax,ay,cx,cy,dx,dy), ptSegD(bx,by,cx,cy,dx,dy),
+                  ptSegD(cx,cy,ax,ay,bx,by), ptSegD(dx,dy,ax,ay,bx,by));
+}
+/* Ask it of the segments, not of the vertices. A drawn line is kept as
+   few points, and a crossing almost never lands on one of them: at a
+   clean X the nearest two vertices can sit a stroke and a half apart
+   while the line itself passes through zero. Vertices missed it; the
+   spans between them cannot. */
+function touchesItself(o){
+  const v = o.pts, cum = o.cum;
+  if(!v || v.length < 8) return false;
+  const th = strokeMM()*MM + 2*blendR() + 0.1, cell = th;
+  const sep = th*1.05;
+  const n = v.length - 1;
+  const grid = new Map();
+  const key = (i,j) => i + ',' + j;
+  const cellsOf = i => {
+    const gx0 = Math.floor(Math.min(v[i].x, v[i+1].x)/cell), gx1 = Math.floor(Math.max(v[i].x, v[i+1].x)/cell);
+    const gy0 = Math.floor(Math.min(v[i].y, v[i+1].y)/cell), gy1 = Math.floor(Math.max(v[i].y, v[i+1].y)/cell);
+    return [gx0, gx1, gy0, gy1];
+  };
+  for(let i=0;i<n;i++){
+    const [gx0, gx1, gy0, gy1] = cellsOf(i);
+    for(let gi=gx0; gi<=gx1; gi++) for(let gj=gy0; gj<=gy1; gj++){
+      const k = key(gi, gj), b = grid.get(k); b ? b.push(i) : grid.set(k, [i]);
+    }
+  }
+  for(let i=0;i<n;i++){
+    const [gx0, gx1, gy0, gy1] = cellsOf(i);
+    for(let gi=gx0-1; gi<=gx1+1; gi++) for(let gj=gy0-1; gj<=gy1+1; gj++){
+      const bucket = grid.get(key(gi, gj));
+      if(!bucket) continue;
+      for(const j of bucket){
+        if(j <= i || cum[j] - cum[i+1] <= sep) continue;
+        if(segSegD(v[i].x,v[i].y, v[i+1].x,v[i+1].y,
+                   v[j].x,v[j].y, v[j+1].x,v[j+1].y) < th) return true;
+      }
+    }
+  }
+  return false;
+}
+/* Where the line crosses itself. A void is nearly always closed by a
+   crossing, and the crossing is the place to open it again: four arms
+   meet, the material is thickest, and a notch taken out of a knot
+   reads as part of the knot. The thinnest neck is the opposite - a
+   clean single strand at the far apex of the loop, which is both the
+   most conspicuous place to nick and the worst place to weaken. */
+function selfNodes(o){
+  const v = o.pts, cum = o.cum, out = [];
+  if(!v || v.length < 8) return out;
+  const sep = gapS();
+  for(let i=0;i<v.length-1;i++){
+    const ax=v[i].x, ay=v[i].y, bx=v[i+1].x-ax, by=v[i+1].y-ay;
+    for(let j=i+2;j<v.length-1;j++){
+      if(cum[j]-cum[i] <= sep) continue;
+      const cx=v[j].x, cy=v[j].y, dx=v[j+1].x-cx, dy=v[j+1].y-cy;
+      const den = bx*dy - by*dx;
+      if(Math.abs(den) < 1e-12) continue;
+      const ex = cx-ax, ey = cy-ay;
+      const t = (ex*dy - ey*dx)/den, u = (ex*by - ey*bx)/den;
+      if(t < 0 || t > 1 || u < 0 || u > 1) continue;
+      const la = Math.hypot(bx,by) || 1, lb = Math.hypot(dx,dy) || 1;
+      out.push({ x:ax+bx*t, y:ay+by*t, sa:cum[i]+la*t, sb:cum[j]+lb*u });
+    }
+  }
+  return out;
+}
+/* ── taking the stretch out of the line ────────────────────────────
+   The slit used to be taken out of the solid: a slot cut across the
+   wall, and then a disc put back so the stopped end came out round.
+   Two booleans to say something the line can say itself. Take the
+   stretch out of the drawn line instead and the solid stays what it
+   always was - the line swept by one disc, which is where a drawn
+   line gets its round end from in the first place. The end is a
+   semicircle of the stroke with nothing fitted to it, the strand it
+   stops against keeps its own width, and nothing bulges where the
+   two meet. */
+function atS(o, s){
+  const cum = o.cum, v = o.pts, n = cum.length;
+  if(!(n > 1)) return [0, 0];
+  if(s <= 0) return [v[0].x, v[0].y];
+  if(s >= cum[n-1]) return [v[n-1].x, v[n-1].y];
+  let lo = 0, hi = n-1;
+  while(hi - lo > 1){ const m = (lo+hi) >> 1; if(cum[m] <= s) lo = m; else hi = m; }
+  const f = (s - cum[lo])/((cum[hi] - cum[lo]) || 1);
+  return [v[lo].x + (v[hi].x - v[lo].x)*f, v[lo].y + (v[hi].y - v[lo].y)*f];
+}
+/* The line as the field sees it: what was drawn, less the stretches
+   taken out of it. */
+function liveSegs(o){
+  if(o.live) return o.live;
+  if(!o.gaps || !o.gaps.length) return o.segs;
+  const out = [];
+  for(const s of o.segs){
+    let parts = [[s.s0, s.s1]];
+    for(const g of o.gaps){
+      const next = [];
+      for(const pr of parts){
+        if(g[1] <= pr[0] || g[0] >= pr[1]){ next.push(pr); continue; }
+        if(pr[0] < g[0]) next.push([pr[0], g[0]]);
+        if(pr[1] > g[1]) next.push([g[1], pr[1]]);
+      }
+      parts = next;
+    }
+    const L = s.s1 - s.s0;
+    for(const pr of parts){
+      if(pr[1] - pr[0] < 1e-9) continue;
+      const fa = L > 1e-12 ? (pr[0]-s.s0)/L : 0, fb = L > 1e-12 ? (pr[1]-s.s0)/L : 1;
+      out.push({ ax: s.ax + (s.bx-s.ax)*fa, ay: s.ay + (s.by-s.ay)*fa,
+                 bx: s.ax + (s.bx-s.ax)*fb, by: s.ay + (s.by-s.ay)*fb,
+                 s0: pr[0], s1: pr[1] });
+    }
+  }
+  o.live = out;
+  return out;
+}
+/* How far the loop has to be cut back before the end left standing
+   is a kiss clear of the arms it crossed. Scanned rather than solved:
+   a knot can be at any angle and the arms that bound it are whatever
+   the hand drew. The strand just behind the cut is not counted - it
+   is this same line, a moment earlier - so what the end measures
+   itself against is the knot proper. */
+function trimRun(o, s0, dir, need, lim){
+  const skip = gapS();
+  for(let t=0.02; t<=lim; t+=0.02){
+    const lo = dir > 0 ? s0 : s0 - t - skip;
+    const hi = dir > 0 ? s0 + t + skip : s0;
+    const e = atS(o, s0 + dir*t);
+    let d = 1e9;
+    for(const g of o.segs){
+      if(g.s1 > lo && g.s0 < hi) continue;
+      const q = ptSegD(e[0], e[1], g.ax, g.ay, g.bx, g.by);
+      if(q < d) d = q;
+    }
+    if(d >= need) return t;
+  }
+  return 0;
+}
+/* Both ends of the loop are candidates - stop it as it leaves the
+   knot, or as it comes back - and the shorter stretch wins. Standing
+   clear of the knot is not always enough on its own: where a third
+   pass lies over the stretch being taken out, the notch fills itself
+   back in, so each end also offers a stroke or two more in reserve.
+   Which of them is taken is settled by marching the contour. */
+function trimFor(o, N){
+  const need = strokeMM()*MM + inletGap() + (o.open || 0);
+  const span = N.sb - N.sa, st = strokeMM()*MM;
+  const lim  = Math.min(span*0.45, st*8);
+  const out = [];
+  const ta = trimRun(o, N.sa,  1, need, lim);
+  const tb = trimRun(o, N.sb, -1, need, lim);
+  for(const g of [0, 0.25, 0.6, 1.2].map(v => v*st)){
+    if(ta && ta + g <= lim) out.push([N.sa, N.sa + ta + g]);
+    if(tb && tb + g <= lim) out.push([N.sb - tb - g, N.sb]);
+  }
+  out.sort((p, q) => (p[1]-p[0]) - (q[1]-q[0]));
+  return out.slice(0, 6);
+}
+function nearestTo(P, q){
+  let bi = -1, bd = 1e30;
+  for(let i=0;i<P.length;i++){
+    const dx = P[i][0]-q[0], dy = P[i][1]-q[1], d = dx*dx + dy*dy;
+    if(d < bd){ bd = d; bi = i; }
+  }
+  return bi;
+}
+/* a to b, run a little past both ends so the slit breaks through */
+function throughCut(a, b, ext){
+  let dx = b[0]-a[0], dy = b[1]-a[1];
+  const L = Math.hypot(dx, dy);
+  if(!(L > 1e-6)) return null;
+  dx /= L; dy /= L;
+  return [a[0]-dx*ext, a[1]-dy*ext, b[0]+dx*ext, b[1]+dy*ext];
+}
+/* How many strands the slit severs, and where. One is what opens a
+   void and leaves the drawing in one piece; two would cut a crossing
+   clean in half and leave two drawings. */
+function armsCut(c, segs){
+  const ax=c[0], ay=c[1], bx=c[2]-ax, by=c[3]-ay;
+  let k = 0, hit = null;
+  for(const s of segs){
+    const dx=s.bx-s.ax, dy=s.by-s.ay;
+    const den = bx*dy - by*dx;
+    if(Math.abs(den) < 1e-12) continue;
+    const ex = s.ax-ax, ey = s.ay-ay;
+    const t = (ex*dy - ey*dx)/den, u = (ex*by - ey*bx)/den;
+    if(t < 0 || t > 1 || u < 0 || u > 1) continue;
+    if(++k > 1) return { n:k };
+    const L = Math.hypot(dx, dy) || 1;
+    hit = { x:ax+bx*t, y:ay+by*t, tx:dx/L, ty:dy/L };
+  }
+  return { n:k, hit };
+}
+/* The cap: a disc of the stroke's radius on the strand's own
+   centreline, set so its near edge stands exactly the clearance off
+   the face opposite. The side the knot is on is left alone - that is
+   what the end kisses. With no knot to speak of, both sides stop and
+   both get a cap. Too oblique a crossing for a disc to cap it and the
+   cut keeps the plain hairline. */
+function capCut(c, segs, N, f0){
+  const a = armsCut(c, segs);
+  const h0 = inletHalf();
+  const plain = c.concat([0, 0, 0, 0, h0, h0, 0, 0]);   // twelve: cut, two cap seats, then the four numbers
+  if(a.n !== 1) return plain;
+  const vx=c[2]-c[0], vy=c[3]-c[1], L=Math.hypot(vx,vy);
+  if(!(L > 1e-9)) return null;
+  const nx = -vy/L, ny = vx/L;
+  const tn = a.hit.tx*nx + a.hit.ty*ny;
+  if(Math.abs(tn) < 0.3) return plain;
+  const h = halfW(), lo = h*0.8, hi = h*1.25;
+  /* The disc has to be as big as the material it caps, or the corners
+     the slot took off are not given back and the end is left with an
+     ear. So fit it: sit it where its near edge stands the clearance
+     off the opposite face, read how much room is there, and settle. */
+  const fit = sign => {
+    let r = h, P = [a.hit.x, a.hit.y], raw = h;
+    for(let i=0;i<5;i++){
+      const k = sign*(h0 + r)/tn;
+      P = [a.hit.x + a.hit.tx*k, a.hit.y + a.hit.ty*k];
+      raw = -f0(P[0], P[1]);
+      const rr = Math.min(hi, Math.max(lo, raw));
+      const done = Math.abs(rr - r) < 0.004;
+      r = rr;
+      if(done) break;
+    }
+    return { P, r, w:h0 + r };
+  };
+  /* Only a crossing earns a cap. A slit through a plain wall - a
+     scroll sealed by its own blend - has no end to show, and widening
+     it there only walks the slot into the next turn of the spiral. */
+  if(!N) return plain;
+  const qN = (N.x-c[0])*nx + (N.y-c[1])*ny;
+  const K = fit(qN > 0 ? -1 : 1);                            // the side that stops
+  return qN > 0 ? c.concat(K.P, K.P, [K.w, h0, 0, K.r])      // the knot is the + side: leave it
+                : c.concat(K.P, K.P, [h0, K.w, K.r, 0]);
+}
+/* Contour the stroke as drawn. One loop and the drawing is already a
+   single line. More than one and every loop after the first is a void.
+   A void is nearly always shut by a crossing, and a crossing is the
+   line lying over itself, so the honest way to open it is to stop the
+   loop short as it leaves the knot - take the stretch out of the line
+   and what is left ends in a round of the stroke, a kiss clear of the
+   arms it crossed. Where nothing crosses - a scroll sealed by its own
+   blend - there is no stretch to take, and the old slit through the
+   wall stands in. Each void opened counts as outside for the next, so
+   two in a row are reached one after another. */
+function findInlets(o){
+  o.inlets = null; o.gaps = null; o.live = null;
+  if(o.segs.length < 2 || !touchesItself(o)) return null;
+  const box = o.box, inset = insetU();
+  const res = Math.max(64, Math.min(520, Math.round((box[2]-box[0])/0.15)));
+  const march = () => {
+    o.live = null;
+    const f = fieldFn(o);
+    return isoLoops((x,y) => f(x,y) + inset, box[0], box[2], box[1], box[3], res)
+             .filter(l => l.length > 6 && loopLen(l) > passOff()*8);
+  };
+  let loops = march();
+  if(loops.length < 2) return null;
+  const nodes = selfNodes(o);
+  /* Try the knots first, shortest stretch first, and keep only what
+     actually brings the count down - a knot that borders no void has
+     nothing to open, and taking a stretch out of it would only put a
+     notch where none was wanted. */
+  const gaps = [];
+  o.gaps = gaps;
+  let budget = 14;
+  for(const N of nodes){
+    if(loops.length < 2 || gaps.length >= MAXCUT || budget <= 0) break;
+    for(const g of trimFor(o, N)){
+      if(budget-- <= 0) break;
+      gaps.push(g);
+      const after = march();
+      if(after.length < loops.length){ loops = after; break; }
+      gaps.pop();
+    }
+  }
+  if(!gaps.length) o.gaps = null;
+  o.live = null;
+  if(loops.length < 2) return null;
+
+  const f0 = fieldFn(o);
+  const segs = liveSegs(o);
+  loops.sort((a,b) => loopLen(b) - loopLen(a));
+  const ext = inset + 0.06;                    // past the inset contour and out through the face
+  const reach = strokeMM()*MM + 2*blendR() + 2.0;   // a node this void actually borders
+  const wide  = strokeMM()*MM + 4*blendR() + 6.0;   // and not so wide it is a gash
+  const cuts = [];
+  let M = resampleClosed(loops[0], 0.08);
+  for(let q=1; q<loops.length && cuts.length < MAXCUT; q++){
+    const B = resampleClosed(loops[q], 0.08);
+    if(B.length < 4) continue;
+    let cut = null, knot = null, best = 1e30;
+    for(const N of nodes){
+      const ia = nearestTo(B, [N.x, N.y]);
+      if(ia < 0 || Math.hypot(B[ia][0]-N.x, B[ia][1]-N.y) > reach) continue;
+      const a0 = B[ia];
+      /* Open air near the node, nearest first. The nearest of all is
+         often straight across the knot - two arms, which would leave
+         two drawings - so walk out until one lands that severs a
+         single arm, and that one is the shortest that can. */
+      const near = [];
+      for(let i=0;i<M.length;i+=3){
+        const L = Math.hypot(M[i][0]-a0[0], M[i][1]-a0[1]);
+        if(L <= wide && L < best) near.push([L, i]);
+      }
+      near.sort((p,q) => p[0]-q[0]);
+      for(let k=0; k<near.length && k<300; k++){
+        const c = throughCut(a0, M[near[k][1]], ext);
+        if(!c || armsCut(c, segs).n !== 1) continue;
+        best = near[k][0]; cut = c; knot = N; break;
+      }
+    }
+    if(!cut){
+      const [bi, bj] = nearestPair(M, B);
+      cut = throughCut(M[bi], B[bj], ext);
+    }
+    if(!cut) continue;
+    const done = capCut(cut, segs, knot, f0);
+    if(done) cuts.push(done);
+    M = M.concat(B);                           // joined now, so the next void may cut to either
+  }
+  o.inlets = cuts.length ? cuts : null;
+  return o.inlets;
+}
+function ribField(o){
+  if(!o.field){ findInlets(o); o.field = fieldFn(o); }
+  return o.field;
+}
+function ribAt(x, y){
+  for(let i=S.ribs.length-1;i>=0;i--){
+    const o = S.ribs[i];
+    if(x < o.inner[0]-0.4 || x > o.inner[2]+0.4 || y < o.inner[1]-0.4 || y > o.inner[3]+0.4) continue;
+    if(ribField(o)(x,y) < 0.06) return o;
+  }
+  return null;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   3 · GL — a baked field per ribbon, then one sphere trace
+   The path can run to a thousand segments, which no ray march can
+   afford to walk at every step. So the two-dimensional field is baked
+   once per ribbon into a square of texels and read back as a smooth
+   surface; the third dimension is only the depth off the wall, which
+   is a slab, and costs nothing.
+   ══════════════════════════════════════════════════════════════════ */
+const cvs = document.getElementById('gl');
+const gl = cvs.getContext('webgl2', { antialias:false, alpha:false, preserveDrawingBuffer:true });
+
+const VS = `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.0-1.0,0.0,1.0); }`;
+
+/* ── the bake ──────────────────────────────────────────────────────
+   Pass one is the plain distance to the drawn path. Pass two looks for
+   the nearest stretch of the SAME path that is far enough along it to
+   count as a different stretch, and the two are joined with a circular
+   arc. That is what blends a curve that loops back on itself: where a
+   scroll comes round beside its own tail the two surfaces grow a
+   fillet into each other instead of crossing.
+   The arc kernel returns min() exactly once the two are more than its
+   radius apart, so a straight run never fattens - and pass two is only
+   run at all where it could change the answer.                      */
+const BAKE_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uSeg;
+uniform int uSegN;
+uniform vec4 uBox;
+uniform float uN, uHalf, uKR, uGap, uKnot, uCapS;
+uniform vec4 uStop[8];    // the stretches taken out of the line
+uniform int uStopN;
+uniform vec4 uCut[8];     // the slot, end to end
+uniform vec4 uCap[8];     // the two cap centres
+uniform vec4 uCutK[8];    // (depth one side, depth the other, cap r, cap r)
+uniform int uCutN;
+out vec4 outColor;
+/* How far apart two strands are along the line that is left. */
+float sepS(float a, float b){
+  float lo = min(a,b), hi = max(a,b), d = hi - lo;
+  for(int i=0;i<uStopN;i++) d -= max(min(hi, uStop[i].y) - max(lo, uStop[i].x), 0.0);
+  return d;
+}
+/* Is this strand the cap of a stopped end? Nothing is carried into
+   one of those, or the kiss welds shut. */
+bool atEnd(float u){
+  for(int i=0;i<uStopN;i++)
+    if(abs(u - uStop[i].x) < uCapS || abs(u - uStop[i].y) < uCapS) return true;
+  return false;
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy/uN;
+  vec2 p = mix(uBox.xy, uBox.zw, uv);
+  float d1 = 1e9, s1 = 0.0;
+  vec2 e1 = vec2(1.0, 0.0);
+  for(int i=0;i<uSegN;i++){
+    vec4 G = texelFetch(uSeg, ivec2(i,0), 0);
+    vec2 v = G.zw - G.xy, w = p - G.xy;
+    float L2 = dot(v,v);
+    float t = L2 < 1e-12 ? 0.0 : clamp(dot(w,v)/L2, 0.0, 1.0);
+    float d = length(w - v*t);
+    if(d < d1){ d1 = d; vec4 L = texelFetch(uSeg, ivec2(i,1), 0); s1 = mix(L.x, L.y, t);
+                e1 = L2 < 1e-12 ? e1 : v*inversesqrt(L2); }
+  }
+  float a = d1 - uHalf;
+  float o = a;
+  if(uKR > 1e-5 && a < uKR){
+    float d2 = 1e9, s2 = 0.0;
+    vec2 e2 = e1;
+    for(int i=0;i<uSegN;i++){
+      vec4 G = texelFetch(uSeg, ivec2(i,0), 0);
+      vec2 v = G.zw - G.xy, w = p - G.xy;
+      float L2 = dot(v,v);
+      float t = L2 < 1e-12 ? 0.0 : clamp(dot(w,v)/L2, 0.0, 1.0);
+      float d = length(w - v*t);
+      if(d >= d2) continue;
+      vec4 L = texelFetch(uSeg, ivec2(i,1), 0);
+      float sg = mix(L.x, L.y, t);
+      if(sepS(sg, s1) < uGap) continue;
+      d2 = d; s2 = sg;
+      e2 = L2 < 1e-12 ? e2 : v*inversesqrt(L2);
+    }
+    /* Alongside, blend; crossing, meet in a corner - with the knot's
+       own small fillet in it, so the turn is still a turn. */
+    float b = d2 - uHalf;
+    float kr = (atEnd(s1) || atEnd(s2)) ? 0.0
+             : uKR - (uKR - min(uKR, uKnot))
+                     *smoothstep(0.20, 0.50, abs(e1.x*e2.y - e1.y*e2.x));
+    if(kr > 1e-5 && a < kr){
+      vec2 u = max(vec2(kr-a, kr-b), 0.0);
+      o = max(kr, min(a,b)) - length(u);
+    }
+  }
+  /* and the slits: a slot clean across the arm, and then the cap each
+     end is owed, so it finishes the way a drawn line finishes */
+  for(int i=0;i<uCutN;i++){
+    vec4 c = uCut[i], K = uCutK[i], P = uCap[i];
+    vec2 v = c.zw - c.xy;
+    float L = length(v);
+    if(L < 1e-9) continue;
+    vec2 e = v/L, nn = vec2(-e.y, e.x), w = p - c.xy;
+    float u = dot(w,e), q = dot(w,nn);
+    o = max(o, min(min(u, L-u), min(q + K.x, K.y - q)));
+    if(K.z > 0.0) o = min(o, length(p - P.xy) - K.z);
+    if(K.w > 0.0) o = min(o, length(p - P.zw) - K.w);
+  }
+  /* Green is the plain distance to the nearest strand, before any of
+     that: what the bead itself is doing, with no fillet in it. The
+     crown across the stroke is read from here, so where two strands
+     cross you see the two of them cross - not a plateau standing in
+     the middle of the knot where the blended field runs deep. */
+  outColor = vec4(o, a, 0.0, 1.0);
+}`;
+
+const FS = `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+uniform vec2 uRes;
+uniform vec3 uRight, uUp, uFwd, uTarget;
+uniform float uScale, uPix, uStepK, uTexel;
+uniform int uCount, uShade, uEdges, uSteps;
+uniform vec4 uBox[8];
+uniform float uDep[8];
+uniform sampler2DArray uField;
+uniform float uPad, uRound, uPitch, uTone, uAmb, uSeam, uHalf, uOff, uHW, uRelief, uCrown;
+uniform int uHasWall;
+uniform vec4 uWallBox;
+uniform float uWallT;
+/* A soft box high on the left and forward, two and a half metres off
+   (the model is in centimetres). It is a place, not a direction: its
+   bearing and its strength both drift across a face the way they do in
+   a room, and that drift is most of what separates a photograph from a
+   render. The fill is the far wall, the sky term is the room overhead. */
+const vec3  LDIR  = vec3(-0.4575, 0.5968, 0.6565);
+const float LDIST = 250.0;
+const vec3  LFILL = vec3( 0.7000, -0.4200, 0.2500);
+uniform vec3 uInk, uPaper;
+/* The pigment, and nothing else on the plate at full strength. Alpha 0
+   is Raw, which leaves the two ends where the stylesheet put them. */
+uniform vec4 uMat;
+out vec4 outColor;
+bool gSmooth;
+
+/* x is the blended field the surface is traced against; y is the plain
+   distance to the strand, which is what the bead reads from. */
+vec2 fieldAt(int i, vec2 p){
+  vec4 b = uBox[i];
+  vec2 q = max(b.xy - p, p - b.zw);
+  float o = length(max(q,0.0)) + min(max(q.x,q.y), 0.0);
+  /* Outside the baked square the field is unknown but bounded: the box
+     was padded, so nothing can be nearer than the way out plus that
+     padding. An under-estimate is all a sphere trace ever needs. */
+  if(o > 0.0) return vec2(o + uPad);
+  return texture(uField, vec3((p - b.xy)/(b.zw - b.xy), float(i))).rg;
+}
+vec2 fieldMin(vec2 p){
+  vec2 d = vec2(1e9);
+  for(int i=0;i<8;i++){ if(i >= uCount) break; d = min(d, fieldAt(i,p)); }
+  return d;
+}
+/* How far across the stroke you are, measured from its centreline:
+   0 at the seam, 1 at a pass centre, 2 at the outside edge. */
+/* CL1's, in this plate's terms: the drawing is not lit over the top of
+   the line work. The pigment moves the two ends the posterised tone
+   runs between, the shelf is then drawn in it the way a coloured
+   pencil drawing is, and the sheet it is drawn on stays paper. */
+vec3 finishS(vec4 m, float q){
+  vec3 raw = mix(uInk, uPaper, q*uTone);
+  vec3 lit = m.rgb*(0.12 + 1.02*q) + uPaper*pow(q, 9.0)*0.07;
+  return mix(raw, min(lit, vec3(1.0)), m.a);
+}
+float crownOf(float d2){
+  float tb = clamp((abs(d2 + uHalf) - uOff)/max(uHW, 1e-4), -1.0, 1.0);
+  return cos(tb*1.5707963);
+}
+float sdOne(vec3 p, int i){
+  vec2 F = fieldAt(i, p.xy);
+  float d2 = F.x;
+  // every layer stands a little proud, as a laid bead does
+  if(!gSmooth && uRelief > 1e-5)
+    d2 -= uRelief*sin(3.14159265*fract(p.z/max(uPitch,1e-4)));
+  float h = uDep[i];
+  /* The cut face is not flat. Two beads crown there and meet in a dip,
+     which is the whole of what you see looking at the wall head on.
+     Off the plain distance, so a crossing is two beads laid over one
+     another and the web between them is flat, as it is in the part. */
+  float w = abs(p.z - h*0.5) - (h*0.5 + (uCrown > 1e-5 ? uCrown*crownOf(F.y) : 0.0));
+  vec2 e = vec2(d2 + uRound, w + uRound);
+  return min(max(e.x,e.y), 0.0) + length(max(e,0.0)) - uRound;
+}
+float sceneR(vec3 p){
+  float d = 1e9;
+  for(int i=0;i<8;i++){ if(i >= uCount) break; d = min(d, sdOne(p,i)); }
+  return d;
+}
+/* The wall is a slab behind z = 0, which is where every shelf sits. It
+   is solved for, not marched: a sphere trace crawls along a thin slab
+   seen edge on and leaves its silhouette as a row of steps, and a
+   box has an exact answer for the price of a few divides. */
+float wallHit(vec3 ro, vec3 rd){
+  if(uHasWall == 0) return -1.0;
+  vec3 c = vec3((uWallBox.xy + uWallBox.zw)*0.5, -uWallT*0.5);
+  vec3 h = vec3((uWallBox.zw - uWallBox.xy)*0.5, uWallT*0.5);
+  vec3 d = vec3(abs(rd.x) < 1e-6 ? 1e-6 : rd.x,
+                abs(rd.y) < 1e-6 ? 1e-6 : rd.y,
+                abs(rd.z) < 1e-6 ? 1e-6 : rd.z);
+  vec3 m = 1.0/d, n = m*(ro - c), k = abs(m)*h;
+  vec3 t1 = -n - k, t2 = -n + k;
+  float tN = max(max(t1.x, t1.y), t1.z);
+  float tF = min(min(t2.x, t2.y), t2.z);
+  if(tN > tF || tF < 0.0) return -1.0;
+  return tN > 0.0 ? tN : tF;
+}
+float scene(vec3 p){ return sceneR(p); }
+float occlusion(vec3 p, vec3 n){
+  gSmooth = true;
+  float occ = 0.0, sca = 1.0;
+  for(int i=0;i<5;i++){
+    float h = 0.15 + 1.1*float(i);
+    occ += (h - scene(p + n*h))*sca/h;
+    sca *= 0.78;
+  }
+  gSmooth = false;
+  return clamp(1.0 - 0.34*occ, 0.0, 1.0);
+}
+vec3 normalAt(vec3 p, float e){
+  /* The field is read back through a bilinear filter, so its gradient
+     steps from texel to texel. Reaching across more than one texel is
+     what keeps the posterised bands from breaking up into flecks. */
+  gSmooth = true;
+  vec2 h = vec2(1.0,-1.0)*0.5773*e;
+  vec3 n = normalize(h.xyy*scene(p+h.xyy) + h.yyx*scene(p+h.yyx)
+                   + h.yxy*scene(p+h.yxy) + h.xxx*scene(p+h.xxx));
+  gSmooth = false;
+  return n;
+}
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5*uRes)/uRes.y;
+  vec3 ro = uTarget + uRight*(uv.x*uScale) + uUp*(uv.y*uScale) - uFwd*160.0;
+  vec3 rd = uFwd;
+  float px = uPix;
+  float t = 0.0, minR = 1e9;
+  bool hit = false;
+  vec3 pos = ro;
+  for(int i=0;i<256;i++){
+    if(i >= uSteps) break;
+    pos = ro + rd*t;
+    float d = scene(pos);
+    minR = min(minR, d/px);
+    if(d < px*0.4){ hit = true; break; }
+    t += max(d*uStepK, px*0.3);
+    if(t > 700.0) break;
+  }
+  float tw = wallHit(ro, rd);
+  bool onWall = tw >= 0.0 && (!hit || tw < t);
+  if(onWall) hit = true;
+  /* the deepest the line work goes, and the lightest a crease lifts to */
+  vec3 pInk   = mix(uInk,   mix(uMat.rgb, uInk,   0.55), uMat.a);
+  vec3 pPaper = mix(uPaper, mix(uMat.rgb, uPaper, 0.42), uMat.a);
+  vec3 col = uPaper;
+  if(onWall){
+    /* The wall is a ground, not a part: one even tone just off the
+       paper, so the shelves have something to sit against and nothing
+       competes with them. */
+    col = mix(uPaper, uInk, 0.05);
+  } else if(hit){
+    col = pInk;
+    vec3 n = normalAt(pos, max(px*1.2, uTexel*1.15));
+    float face = abs(n.z);                    // 1 on the cut faces, 0 on the walls
+    if(uTone > 0.001){
+      /* The lamp is a place, so its bearing turns across a face and its
+         strength falls off over one - a flat face carries a gradient
+         instead of a single tone. Wrapped well past the terminator on
+         top of that, because a box that size does not end its light on
+         a line. Nothing here has a hard edge in it. */
+      vec3 lv = (uTarget + LDIR*LDIST) - pos;
+      float ldist = length(lv);
+      vec3 lgt = lv/ldist;
+      float fall = clamp((LDIST*LDIST)/(ldist*ldist), 0.74, 1.26);
+      float key  = clamp(dot(n, lgt)*0.44 + 0.56, 0.0, 1.0)*fall;
+      float fill = clamp(dot(n, LFILL)*0.40 + 0.60, 0.0, 1.0);
+      float sky  = clamp(n.z*0.5 + 0.5, 0.0, 1.0);
+      float f = key*0.66 + fill*0.12 + sky*0.22;
+      f *= mix(1.0, occlusion(pos, n), 0.40);
+      /* a matte print catches the room at a grazing angle */
+      f += pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.5)*0.06;
+      // layer lines, lit analytically so they stay clean at any zoom
+      if(uPitch > 0.001){
+        float ph = pos.z/uPitch;
+        float crown = 0.5 + 0.5*cos(6.2831853*fract(ph));
+        crown = mix(crown, 0.5, smoothstep(0.18, 0.5, fwidth(ph)));
+        f *= mix(0.88 + 0.16*crown, 1.0, face);
+        /* and which side of each crest the lamp is on, which is what
+           stops the ribbing reading as corduroy */
+        float tz = fract(ph)*2.0 - 1.0;
+        float fade = 1.0 - smoothstep(0.16, 0.50, fwidth(ph));
+        f = clamp(f + tz*lgt.z*(1.0 - face)*fade*0.10, 0.0, 1.0);
+      }
+      /* Across the stroke the two beads crown and meet. Looking at the
+         wall head on this is the whole of what you see: a bright pass
+         either side of the seam where they overlap, falling away at
+         the outside edges. */
+      float dm = fieldMin(pos.xy).y;
+      float dc = abs(dm + uHalf);
+      float cx = crownOf(dm);
+      cx = mix(cx, 0.55, smoothstep(0.25, 0.85, fwidth(dc)/max(uHW,1e-4)));
+      f *= mix(1.0, 0.84 + 0.22*cx, face);
+      f = uAmb + (1.0 - uAmb)*f;
+      /* Smooth by default. Stepping it into bands is a choice now, not
+         the only way this can look. */
+      float q = uShade > 0
+        ? clamp(floor(f*float(uShade) + 0.5)/float(uShade), 0.0, 1.0)
+        : clamp(f, 0.0, 1.0);
+      col = finishS(uMat, q);
+    }
+    // the seam the two passes leave between them
+    if(uSeam > 0.001 && face > 0.05){
+      float dc = abs(fieldMin(pos.xy).y + uHalf);
+      float g = dc/max(fwidth(dc), 1e-5);
+      col = mix(col, pInk, (1.0 - smoothstep(0.35, 1.5, g))*uSeam*face);
+    }
+    // and the layer seams, on the walls
+    if(uPitch > 0.001 && face < 0.96){
+      float ly = pos.z/uPitch;
+      float w = fwidth(ly);
+      float g = abs(fract(ly) - 0.5)/max(w, 1e-5);
+      float sharp = 1.0 - smoothstep(0.18, 0.78, g);
+      float cov = mix(sharp, 0.24, smoothstep(0.20, 0.55, w));
+      col = mix(col, pInk, cov*0.36*(1.0 - face));
+    }
+    if(uEdges == 1){
+      float cr = length(fwidth(n));
+      float facing = abs(dot(n, rd));
+      col = mix(col, pPaper, smoothstep(0.45,1.25,cr)*smoothstep(0.06,0.28,facing)*0.9);
+    }
+  } else {
+    col = mix(pInk, uPaper, clamp(minR/0.8, 0.0, 1.0));
+  }
+  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)))*43758.545);
+  col += (grain - 0.5)/255.0;
+  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`;
+
+let prog, bakeProg, uni = {}, bun = {}, fieldTex, segTex, fbo, ok = true;
+const segData = new Float32Array(MAXSEG*2*4);
+const boxData = new Float32Array(MAXRIB*4);
+const depData = new Float32Array(MAXRIB);
+function compile(type, src){
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src); gl.compileShader(sh);
+  if(!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+  return sh;
+}
+function link(vs, fs){
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+function initGL(){
+  if(!gl){ ok = false; return; }
+  if(!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'))
+    throw new Error('no float render target');
+  prog = link(VS, FS);
+  bakeProg = link(VS, BAKE_FS);
+  for(const n of ['uRes','uRight','uUp','uFwd','uTarget','uScale','uPix','uStepK','uTexel',
+                  'uCount','uShade','uEdges','uSteps','uBox','uDep','uField','uPad','uRound',
+                  'uPitch','uTone','uAmb','uSeam','uHalf','uOff','uHW','uRelief','uCrown','uInk','uPaper','uMat',
+                  'uHasWall','uWallBox','uWallT'])
+    uni[n] = gl.getUniformLocation(prog, n);
+  for(const n of ['uSeg','uSegN','uBox','uN','uHalf','uKR','uGap','uKnot','uCapS','uStop','uStopN','uCut','uCap','uCutK','uCutN'])
+    bun[n] = gl.getUniformLocation(bakeProg, n);
+  gl.bindVertexArray(gl.createVertexArray());
+
+  fieldTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, fieldTex);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA16F, FIELD_N, FIELD_N, MAXRIB);
+
+  segTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, segTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, MAXSEG, 2);
+
+  fbo = gl.createFramebuffer();
+  gl.useProgram(prog);
+  gl.uniform1i(uni.uField, 0);
+  gl.useProgram(bakeProg);
+  gl.uniform1i(bun.uSeg, 1);
+}
+try { initGL(); } catch(e){ ok = false; console.error(e); }
+
+const cutData = new Float32Array(MAXCUT*4), capData = new Float32Array(MAXCUT*4),
+      cutK    = new Float32Array(MAXCUT*4), stopData = new Float32Array(MAXCUT*4);
+function bake(o, layer){
+  if(!o.segs.length) return;
+  ribField(o);                         // the cuts are part of the shape, so find them first
+  const live = liveSegs(o);
+  const n = Math.min(live.length, MAXSEG);
+  if(!n) return;
+  for(let i=0;i<n;i++){
+    const s = live[i];
+    segData[i*4]   = s.ax; segData[i*4+1] = s.ay;
+    segData[i*4+2] = s.bx; segData[i*4+3] = s.by;
+    const q = (MAXSEG+i)*4;
+    segData[q] = s.s0; segData[q+1] = s.s1; segData[q+2] = 0; segData[q+3] = 0;
+  }
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, segTex);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, 1, gl.RGBA, gl.FLOAT, segData, 0);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 1, n, 1, gl.RGBA, gl.FLOAT, segData, MAXSEG*4);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, fieldTex, 0, layer);
+  gl.viewport(0, 0, FIELD_N, FIELD_N);
+  gl.useProgram(bakeProg);
+  gl.uniform1i(bun.uSegN, n);
+  gl.uniform4f(bun.uBox, o.box[0], o.box[1], o.box[2], o.box[3]);
+  gl.uniform1f(bun.uN, FIELD_N);
+  gl.uniform1f(bun.uHalf, halfW());
+  gl.uniform1f(bun.uKR, blendR());
+  gl.uniform1f(bun.uGap, gapS());
+  gl.uniform1f(bun.uKnot, knotR());
+  gl.uniform1f(bun.uCapS, passOff());
+  const stops = o.gaps || [];
+  const sn = Math.min(stops.length, MAXCUT);
+  for(let i=0;i<sn;i++){ stopData[i*4] = stops[i][0]; stopData[i*4+1] = stops[i][1]; }
+  gl.uniform4fv(bun.uStop, stopData);
+  gl.uniform1i(bun.uStopN, sn);
+  const cuts = o.inlets || [];
+  const cn = Math.min(cuts.length, MAXCUT);
+  for(let i=0;i<cn;i++){
+    const c = cuts[i];
+    for(let k=0;k<4;k++){ cutData[i*4+k] = c[k]; capData[i*4+k] = c[4+k]; }
+    for(let k=0;k<4;k++) cutK[i*4+k] = c[8+k];
+  }
+  gl.uniform4fv(bun.uCut, cutData);
+  gl.uniform4fv(bun.uCap, capData);
+  gl.uniform4fv(bun.uCutK, cutK);
+  gl.uniform1i(bun.uCutN, cn);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  o.dirty = false;
+}
+function bakeDirty(){
+  const live = S.ribs.slice(0, MAXRIB);
+  live.forEach((o,i) => { if(o.dirty || o.layer !== i){ o.layer = i; bake(o, i); } });
+  return live.length;
+}
+const markAll = () => S.ribs.forEach(o => { o.dirty = true; o.field = null; o.gaps = null; o.live = null; o.open = 0; o.tp = null; });
+function rebuildAll(){ S.ribs.forEach(build); }
+
+function themeColors(){
+  const cs = getComputedStyle(document.documentElement);
+  const toRGB = v => { v = v.trim();
+    return v.startsWith('#') ? [parseInt(v.slice(1,3),16)/255, parseInt(v.slice(3,5),16)/255, parseInt(v.slice(5,7),16)/255] : [0,0,0]; };
+  return { ink: toRGB(cs.getPropertyValue('--ink')), paper: toRGB(cs.getPropertyValue('--paper')) };
+}
+function basis(){
+  const ce = Math.cos(A.el), se = Math.sin(A.el);
+  const eye = [ce*Math.sin(A.az), se, ce*Math.cos(A.az)];     // target -> camera
+  let rx = 1*eye[2] - 0*eye[1], ry = 0*eye[0] - 0*eye[2], rz = 0*eye[1] - 1*eye[0];
+  const L = Math.hypot(rx,ry,rz) || 1; rx/=L; ry/=L; rz/=L;
+  const ux = eye[1]*rz - eye[2]*ry, uy = eye[2]*rx - eye[0]*rz, uz = eye[0]*ry - eye[1]*rx;
+  return { right:[rx,ry,rz], up:[ux,uy,uz], fwd:[-eye[0],-eye[1],-eye[2]], eye };
+}
+const viewEl = document.getElementById('view');
+const ovEl = document.getElementById('ov');
+let vw = 0, vh = 0;
+function resize(){
+  const r = viewEl.getBoundingClientRect();
+  const dpr = Math.min(devicePixelRatio || 1, 1.75);
+  vw = r.width; vh = r.height;
+  const w = Math.max(1, Math.round(r.width*dpr)), h = Math.max(1, Math.round(r.height*dpr));
+  if(cvs.width !== w || cvs.height !== h){ cvs.width = w; cvs.height = h; }
+  ovEl.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
+}
+function draw(){
+  if(!ok) return;
+  const n = bakeDirty();
+  const b = basis(), c = themeColors();
+  for(let i=0;i<n;i++){
+    const o = S.ribs[i];
+    boxData[i*4]=o.box[0]; boxData[i*4+1]=o.box[1]; boxData[i*4+2]=o.box[2]; boxData[i*4+3]=o.box[3];
+    depData[i] = o.depth*MM;
+  }
+  gl.viewport(0,0,cvs.width,cvs.height);
+  gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, fieldTex);
+  gl.uniform2f(uni.uRes, cvs.width, cvs.height);
+  gl.uniform3fv(uni.uRight, b.right);
+  gl.uniform3fv(uni.uUp, b.up);
+  gl.uniform3fv(uni.uFwd, b.fwd);
+  gl.uniform3f(uni.uTarget, A.tx, A.ty, A.tz);
+  gl.uniform1f(uni.uScale, A.scale);
+  gl.uniform1f(uni.uPix, A.scale/Math.max(1,cvs.height));
+  gl.uniform1i(uni.uCount, S.path ? 0 : n);
+  gl.uniform4fv(uni.uBox, boxData);
+  gl.uniform1fv(uni.uDep, depData);
+  gl.uniform1f(uni.uPad, PAD);
+  gl.uniform1i(uni.uHasWall, S.wall ? 1 : 0);
+  gl.uniform4f(uni.uWallBox, S.wallBox[0], S.wallBox[1], S.wallBox[2], S.wallBox[3]);
+  gl.uniform1f(uni.uWallT, 1.5);
+  gl.uniform1f(uni.uRound, Math.max(0.02, Math.min(S.roll, strokeMM()*0.42))*MM);
+  gl.uniform1f(uni.uCrown, S.crown*MM);
+  /* Ribbing finer than a few pixels is only moire, so the relief fades
+     out as the layer approaches the pixel and the drawn seam carries it
+     instead. */
+  const pitchPx = (S.layer*MM*cvs.height)/Math.max(A.scale, 1e-4);
+  const fade = Math.max(0, Math.min(1, (pitchPx - 2.5)/4));
+  const relief = S.relief*S.layer*MM*0.42*fade;
+  gl.uniform1f(uni.uPitch, A.pitch);
+  gl.uniform1f(uni.uRelief, relief);
+  const stride = relief > 1e-5 ? 0.55 : 0.95;
+  gl.uniform1f(uni.uStepK, stride);
+  gl.uniform1i(uni.uSteps, Math.max(48, Math.min(256, Math.round((dragging ? S.steps*0.8 : S.steps)/stride))));
+  let texel = 0.05;
+  for(let i=0;i<n;i++) texel = Math.max(i ? texel : 0, (S.ribs[i].box[2]-S.ribs[i].box[0])/FIELD_N);
+  gl.uniform1f(uni.uTexel, texel);
+  gl.uniform1i(uni.uShade, S.shade);
+  gl.uniform1i(uni.uEdges, S.edges ? 1 : 0);
+  gl.uniform1f(uni.uTone, S.tone);
+  gl.uniform1f(uni.uAmb, S.ambient);
+  gl.uniform1f(uni.uSeam, S.seam);
+  gl.uniform1f(uni.uHalf, halfW());
+  gl.uniform1f(uni.uOff, passOff());
+  gl.uniform1f(uni.uHW, BW()*MM*0.5);
+  gl.uniform3fv(uni.uInk, c.ink);
+  gl.uniform3fv(uni.uPaper, c.paper);
+  gl.uniform4fv(uni.uMat, finMat(S.col));
+  gl.clearColor(c.paper[0], c.paper[1], c.paper[2], 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+function rayFor(sx, sy){
+  const b = basis();
+  const ux = (sx - vw/2)/vh, uy = -(sy - vh/2)/vh;
+  return { o:[ A.tx + b.right[0]*ux*A.scale + b.up[0]*uy*A.scale - b.fwd[0]*160,
+               A.ty + b.right[1]*ux*A.scale + b.up[1]*uy*A.scale - b.fwd[1]*160,
+               A.tz + b.right[2]*ux*A.scale + b.up[2]*uy*A.scale - b.fwd[2]*160 ],
+           d: b.fwd };
+}
+/* The wall is z = 0, and the drawing happens on it however the view is
+   tilted at that moment. */
+function screenToWall(sx, sy){
+  const r = rayFor(sx, sy);
+  if(Math.abs(r.d[2]) < 1e-4) return null;
+  const t = -r.o[2]/r.d[2];
+  return { x: r.o[0] + r.d[0]*t, y: r.o[1] + r.d[1]*t };
+}
+function worldToScreen(x, y, z){
+  const b = basis();
+  const rx = x-A.tx, ry = y-A.ty, rz = z-A.tz;
+  const u = rx*b.right[0] + ry*b.right[1] + rz*b.right[2];
+  const v = rx*b.up[0] + ry*b.up[1] + rz*b.up[2];
+  return { x: u/A.scale*vh + vw/2, y: -v/A.scale*vh + vh/2 };
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   4 · HISTORY + EDIT OPS
+   ══════════════════════════════════════════════════════════════════ */
+const hist = []; let histAt = -1;
+const snapshot = () => S.ribs.map(o => ({ raw:o.raw.map(q=>({x:q.x,y:q.y})), mode:o.mode, depth:o.depth, id:o.id }));
+function snap(){
+  hist.length = Math.min(hist.length, histAt+1);
+  hist.push(snapshot());
+  if(hist.length > 60) hist.shift();
+  histAt = hist.length-1;
+}
+function restore(i){
+  if(i < 0 || i >= hist.length) return;
+  histAt = i;
+  S.ribs = hist[i].map(d => { const o = mkRib(d.raw, d.mode); o.depth = d.depth; o.id = d.id; return o; });
+  S.sel = new Set([...S.sel].filter(id => S.ribs.some(o => o.id === id)));
+  sync();
+}
+const undo = () => { restore(histAt-1); say('Undo'); };
+const redo = () => { restore(histAt+1); say('Redo'); };
+const selRibs = () => S.ribs.filter(o => S.sel.has(o.id));
+function deleteSel(){
+  if(!S.sel.size) return;
+  snap();
+  S.ribs = S.ribs.filter(o => !S.sel.has(o.id));
+  S.sel.clear(); markAll(); sync();
+}
+function duplicateSel(){
+  const src = selRibs();
+  if(!src.length) return;
+  snap();
+  const made = src.map(o => { const c = mkRib(o.raw, o.mode); c.depth = o.depth; translate(c, 1.2, -1.2); return c; });
+  S.ribs = S.ribs.concat(made).slice(0, MAXRIB);
+  S.sel = new Set(made.map(o => o.id));
+  sync();
+}
+function clearAll(){ snap(); S.ribs = []; S.sel.clear(); sync(); }
+
+/* ══════════════════════════════════════════════════════════════════
+   5 · POINTER
+   ══════════════════════════════════════════════════════════════════ */
+let drag = null, dragging = false, spaceDown = false, poly = null, hoverW = null;
+const TILT_MAX_AZ = 0.95, TILT_MAX_EL = 0.72;
+
+function startTilt(e){ drag = { kind:'tilt', sx:e.clientX, sy:e.clientY, az:S.az, el:S.el }; }
+function orthoCursor(from, to){
+  if(!S.ortho || !from) return to;
+  const dx = to.x-from.x, dy = to.y-from.y;
+  const L = Math.hypot(dx,dy);
+  if(L < S.runMin*MM) return to;
+  const a = Math.atan2(Math.abs(dy), Math.abs(dx)), tol = S.orthoTol*Math.PI/180;
+  if(a < tol) return { x:to.x, y:from.y };
+  if(a > Math.PI/2 - tol) return { x:from.x, y:to.y };
+  return to;
+}
+function polyFinish(){
+  if(poly && poly.pts.length > 1){ snap(); addRib(poly.pts, poly.mode || 'line'); }
+  poly = null;
+  sync();
+}
+/* The control point under the cursor, on a ribbon already picked out.
+   Points are grabbed in screen pixels, not in millimetres, so the
+   grab is the same size however far in you are. */
+function cpAt(sx, sy){
+  for(const o of S.ribs){
+    if(o.mode !== 'curve' || !S.sel.has(o.id)) continue;
+    for(let i=0;i<o.raw.length;i++){
+      const q = worldToScreen(o.raw[i].x, o.raw[i].y, 0);
+      if(Math.hypot(q.x-sx, q.y-sy) < 7) return { o, i };
+    }
+  }
+  return null;
+}
+function addRib(raw, mode){
+  if(S.ribs.length >= MAXRIB){ say('Eight ribbons is the limit'); return null; }
+  const o = mkRib(raw, mode);
+  if(o.segs.length < 2) return null;
+  S.ribs.push(o);
+  S.sel = new Set([o.id]);
+  sync();
+  return o;
+}
+
+viewEl.addEventListener('contextmenu', e => e.preventDefault());
+viewEl.addEventListener('pointerdown', e => {
+  if(e.button === 1) return;
+  viewEl.setPointerCapture(e.pointerId);
+  const r = viewEl.getBoundingClientRect();
+  const sx = e.clientX-r.left, sy = e.clientY-r.top;
+  const w = screenToWall(sx, sy);
+  dragging = true;
+
+  if(e.button === 2 || S.tool === 'tilt'){ startTilt(e); return; }
+  if(spaceDown || S.tool === 'hand'){ drag = { kind:'pan', sx:e.clientX, sy:e.clientY, tx:S.tx, ty:S.ty }; return; }
+  if(S.tool === 'zoom'){
+    S.scale = Math.max(6, Math.min(260, S.scale*(e.altKey ? 1.5 : 1/1.5)));
+    dragging = false; drag = null; return;
+  }
+  if(S.tool === 'curve' || S.tool === 'line'){
+    if(!w) return;
+    const kind = S.tool;
+    const last = poly && poly.pts.length ? poly.pts[poly.pts.length-1] : null;
+    const p = kind === 'curve' ? w : orthoCursor(last, w);
+    if(!poly) poly = { pts:[p], mode:kind };
+    else {
+      // clicking the first point again closes the run
+      const f = poly.pts[0];
+      if(poly.pts.length > 2 && Math.hypot(p.x-f.x, p.y-f.y) < A.scale*0.018){
+        poly.pts.push({x:f.x, y:f.y}); polyFinish(); dragging = false; drag = null; return;
+      }
+      poly.pts.push(p);
+    }
+    drag = { kind:'poly' };
+    return;
+  }
+  // select
+  const cp = cpAt(sx, sy);
+  if(cp){ drag = { kind:'cp', cp, moved:false }; return; }
+  const hit = w ? ribAt(w.x, w.y) : null;
+  if(hit){
+    if(e.shiftKey) S.sel.has(hit.id) ? S.sel.delete(hit.id) : S.sel.add(hit.id);
+    else if(!S.sel.has(hit.id)) S.sel = new Set([hit.id]);
+    drag = { kind:'move', w, moved:false, ribs:selRibs() };
+    sync();
+    return;
+  }
+  if(!e.shiftKey && S.sel.size){ S.sel.clear(); sync(); }
+  startTilt(e);                        // empty space pulls the elevation off axis
+});
+addEventListener('pointermove', e => {
+  const r = viewEl.getBoundingClientRect();
+  const sx = e.clientX-r.left, sy = e.clientY-r.top;
+  const w = screenToWall(sx, sy);
+  if(w){
+    hoverW = w;
+    document.getElementById('st-x').textContent = Math.round(w.x/MM);
+    document.getElementById('st-y').textContent = Math.round(w.y/MM);
+  }
+  if(!drag){ if(poly) overlay(); return; }
+  if(drag.kind === 'tilt'){
+    S.az = Math.max(-TILT_MAX_AZ, Math.min(TILT_MAX_AZ, drag.az + (e.clientX-drag.sx)*0.0055));
+    S.el = Math.max(-TILT_MAX_EL, Math.min(TILT_MAX_EL, drag.el + (e.clientY-drag.sy)*0.0050));
+    return;
+  }
+  if(drag.kind === 'pan'){
+    const k = A.scale/Math.max(1,vh);
+    S.tx = drag.tx - (e.clientX-drag.sx)*k;
+    S.ty = drag.ty + (e.clientY-drag.sy)*k;
+    return;
+  }
+  if(drag.kind === 'cp'){
+    if(!w) return;
+    const { o, i } = drag.cp;
+    if(!drag.moved){ snap(); drag.moved = true; }
+    const shut = curveShut(o.raw);
+    o.raw[i].x = w.x; o.raw[i].y = w.y;
+    /* A closed curve keeps the point it came home to. */
+    if(shut && (i === 0 || i === o.raw.length-1)){
+      const j = i === 0 ? o.raw.length-1 : 0;
+      o.raw[j].x = w.x; o.raw[j].y = w.y;
+    }
+    build(o);
+    return;
+  }
+  if(drag.kind === 'move'){
+    if(!w) return;
+    const dx = w.x-drag.w.x, dy = w.y-drag.w.y;
+    if(!drag.moved && Math.hypot(dx,dy) < 0.05) return;
+    if(!drag.moved){ snap(); drag.moved = true; }
+    drag.ribs.forEach(o => translate(o, dx, dy));
+    drag.w = w;
+    return;
+  }
+});
+addEventListener('pointerup', () => {
+  /* Let go and the view glides back square to the wall, which is how
+     you draw on it. Held, it stays where it was put - the drawing is
+     still laid on the wall either way, because what the cursor means
+     is where its ray meets the wall plane, not where it is on screen. */
+  if(drag && drag.kind === 'tilt' && !S.hold){ S.az = 0; S.el = 0; }
+  if(drag && drag.kind === 'move' && drag.moved) sync();
+  if(drag && drag.kind === 'cp' && drag.moved) sync();
+  drag = null; dragging = false;
+});
+viewEl.addEventListener('dblclick', () => { if(poly) polyFinish(); });
+viewEl.addEventListener('wheel', e => {
+  e.preventDefault();
+  S.scale = Math.max(6, Math.min(260, S.scale*Math.exp(e.deltaY*0.0014)));
+}, { passive:false });
+
+/* ══════════════════════════════════════════════════════════════════
+   6 · RULERS + OVERLAY
+   ══════════════════════════════════════════════════════════════════ */
+const rhEl = document.getElementById('rulerH');
+const rvEl = document.getElementById('rulerV');
+const esc = t => String(t).replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+function rulers(){
+  const rh = rhEl.getBoundingClientRect(), rv = rvEl.getBoundingClientRect();
+  if(!rh.width || !rv.height) return;
+  rhEl.setAttribute('viewBox', '0 0 ' + rh.width + ' ' + rh.height);
+  rvEl.setAttribute('viewBox', '0 0 ' + rv.width + ' ' + rv.height);
+  rhEl.style.color = 'var(--t1)'; rvEl.style.color = 'var(--t1)';
+  const H = rh.height, V = rv.width;
+  const step = A.scale > 120 ? 10 : A.scale > 55 ? 5 : 2.5;
+  const span = Math.ceil(A.scale*1.4/step)*step;
+  let h = '', v = '';
+  for(let x=Math.round((A.tx-span)/step)*step; x<=A.tx+span; x+=step){
+    const p = worldToScreen(x, A.ty, 0);
+    if(p.x < -24 || p.x > rh.width+24) continue;
+    h += '<path d="M' + p.x.toFixed(1) + ' ' + (H*0.3) + 'V' + H + '" stroke="currentColor" stroke-width="1" opacity=".5"/>'
+       + '<text x="' + (p.x+3) + '" y="' + (H*0.62) + '" font-size="8.5" fill="currentColor" opacity=".55">' + Math.round(x/MM) + '</text>';
+  }
+  for(let y=Math.round((A.ty-span)/step)*step; y<=A.ty+span; y+=step){
+    const p = worldToScreen(A.tx, y, 0);
+    if(p.y < -24 || p.y > rv.height+24) continue;
+    v += '<path d="M' + (V*0.3) + ' ' + p.y.toFixed(1) + 'H' + V + '" stroke="currentColor" stroke-width="1" opacity=".5"/>'
+       + '<text x="' + (V*0.54) + '" y="' + (p.y-3) + '" font-size="8.5" fill="currentColor" opacity=".55" transform="rotate(-90 ' + (V*0.54) + ' ' + (p.y-3) + ')">' + Math.round(y/MM) + '</text>';
+  }
+  rhEl.innerHTML = h; rvEl.innerHTML = v;
+}
+const pxPerUnit = () => vh/Math.max(A.scale, 1e-4);
+/* a run of wall-space points as one SVG polyline in screen pixels */
+function screenPath(pts){
+  if(!pts || !pts.length) return '';
+  let d = '';
+  for(let i = 0; i < pts.length; i++){
+    const q = worldToScreen(pts[i].x, pts[i].y, 0);
+    d += (i ? 'L' : 'M') + q.x.toFixed(1) + ' ' + q.y.toFixed(1);
+  }
+  return d;
+}
+function overlay(){
+  let s = '';
+  const k = pxPerUnit();
+
+  if(poly && poly.pts.length){
+    const curve = poly.mode === 'curve';
+    const pts = poly.pts.slice();
+    if(hoverW) pts.push(curve ? hoverW : orthoCursor(pts[pts.length-1], hoverW));
+    const f = curve ? bspline(pts, 3) : (pts.length > 2 ? filletPoly(pts, S.corner*MM) : pts);
+    /* The cage, so you can see what the curve is being pulled by. */
+    if(curve && pts.length > 1)
+      s += '<path d="' + screenPath(pts) + '" fill="none" stroke="var(--sel)" stroke-width="1" stroke-dasharray="3 3" opacity=".55"/>';
+    s += '<path d="' + screenPath(f) + '" fill="none" stroke="var(--ink)" stroke-opacity=".30" stroke-linecap="round" stroke-linejoin="round" stroke-width="' + (strokeMM()*MM*k).toFixed(2) + '"/>'
+       + '<path d="' + screenPath(f) + '" fill="none" stroke="var(--ink)" stroke-opacity=".55" stroke-width="1"/>';
+    for(const p of poly.pts){
+      const q = worldToScreen(p.x, p.y, 0);
+      s += '<rect x="' + (q.x-2.5) + '" y="' + (q.y-2.5) + '" width="5" height="5" fill="var(--paper)" stroke="var(--sel)" stroke-width="1.2"/>';
+    }
+    /* Say it where the hand is. A line in progress is the one moment
+       the drawing is waiting on you rather than the other way round. */
+    if(hoverW){
+      const q = worldToScreen(hoverW.x, hoverW.y, 0);
+      s += '<text x="' + (q.x + 14).toFixed(1) + '" y="' + (q.y + 20).toFixed(1) + '" font-size="9" letter-spacing="1.4" '
+         + 'fill="var(--t3)" font-family="var(--font)">PRESS ENTER TO FINISH LINE</text>';
+    }
+  }
+
+  for(const o of S.ribs){
+    if(!S.sel.has(o.id)) continue;
+    const d = screenPath(o.pts);
+    s += '<path d="' + d + '" fill="none" stroke="var(--paper)" stroke-width="2.4" opacity=".7"/>'
+       + '<path d="' + d + '" fill="none" stroke="var(--guide)" stroke-width="1.1" stroke-dasharray="4 3" opacity=".9"/>';
+    /* A curve shows what shapes it, and the points can be taken hold
+       of where they are drawn. */
+    if(o.mode === 'curve'){
+      s += '<path d="' + screenPath(o.raw) + '" fill="none" stroke="var(--sel)" stroke-width="1" stroke-dasharray="3 3" opacity=".5"/>';
+      for(const p of o.raw){
+        const q = worldToScreen(p.x, p.y, 0);
+        s += '<rect x="' + (q.x-2.5) + '" y="' + (q.y-2.5) + '" width="5" height="5" fill="var(--paper)" stroke="var(--sel)" stroke-width="1.2"/>';
+      }
+    }
+    if(S.plate){
+      /* The cube the printer actually has, squared on this ribbon. If a
+         corner of it is inside the drawing, the shelf is not one part. */
+      const sz = ribSize(o), B = BUILD*MM;
+      const cx = (o.inner[0]+o.inner[2])/2, cy = (o.inner[1]+o.inner[3])/2;
+      const c = [[cx-B/2,cy-B/2],[cx+B/2,cy-B/2],[cx+B/2,cy+B/2],[cx-B/2,cy+B/2]]
+        .map(p => worldToScreen(p[0], p[1], 0));
+      const fits = sz.w <= BUILD && sz.h <= BUILD && sz.d <= BUILD;
+      s += '<path d="M' + c.map(p => p.x.toFixed(1)+' '+p.y.toFixed(1)).join('L') + 'Z" fill="none" stroke="var(--guide)" stroke-width="1" stroke-dasharray="7 4" opacity="' + (fits ? '.26' : '.85') + '"/>';
+      const lab = worldToScreen(cx - B/2, cy + B/2, 0);
+      s += '<text x="' + (lab.x+5) + '" y="' + (lab.y+12) + '" font-size="9" letter-spacing="1.2" fill="var(--t3)">'
+         + Math.round(sz.w) + ' × ' + Math.round(sz.h) + ' × ' + Math.round(sz.d) + (fits ? '' : '  OVER ' + BUILD) + '</text>';
+    }
+  }
+
+  /* Just the line, when that is all you want to see. */
+  if(S.path) for(const o of S.ribs){
+    const L = ribPath(o);
+    if(L) s += '<path d="' + screenPath(L) + 'Z" fill="none" stroke="var(--ink)" stroke-width="1.25" '
+             + 'stroke-linejoin="round" stroke-linecap="round"/>';
+  }
+
+  s += '<g fill="var(--t3)" font-family="var(--font)" font-size="9" letter-spacing="1.4">'
+     + '<text x="14" y="20">' + esc(S.cap1) + '</text>'
+     + '<text x="14" y="32">' + esc(S.cap2) + ' · ' + esc(S.cap3) + '</text></g>';
+  ovEl.innerHTML = s;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   7 · EXPORT
+   ══════════════════════════════════════════════════════════════════ */
+function download(name, blob){
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = u; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 4000);
+}
+function exportPNG(){
+  draw();
+  cvs.toBlob(b => { if(b){ download('malleable-s1.png', b); say('PNG saved'); } }, 'image/png');
+}
+/* Marching squares, with the crossing named by the grid edge it sits
+   on. Matching vertices by rounded coordinates lets one point reached
+   from two neighbouring cells read as two names, and every contour
+   comes apart into open scraps. */
+function isoLoops(sample, x0, x1, y0, y1, res){
+  const nx = Math.max(8, res);
+  const ny = Math.max(8, Math.round(res*(y1-y0)/Math.max(x1-x0, 1e-6)));
+  const dx = (x1-x0)/nx, dy = (y1-y0)/ny, W = nx+1;
+  const g = new Float32Array(W*(ny+1));
+  for(let j=0;j<=ny;j++){ const row=j*W, py=y0+j*dy;
+    for(let i=0;i<=nx;i++) g[row+i] = sample(x0+i*dx, py); }
+  const HID = (i,j) => 2*(j*W+i), VID = (i,j) => 2*(j*W+i)+1;
+  const pos = new Map();
+  const ip = (a,b) => a/(a-b);
+  const segs = [];
+  for(let j=0;j<ny;j++) for(let i=0;i<nx;i++){
+    const o=j*W+i, v0=g[o], v1=g[o+1], v2=g[o+W+1], v3=g[o+W];
+    let c = 0;
+    if(v0<0) c|=8; if(v1<0) c|=4; if(v2<0) c|=2; if(v3<0) c|=1;
+    if(c === 0 || c === 15) continue;
+    const E0 = () => { const id=HID(i,j); if(!pos.has(id)) pos.set(id,[x0+(i+ip(v0,v1))*dx, y0+j*dy]); return id; };
+    const E1 = () => { const id=VID(i+1,j); if(!pos.has(id)) pos.set(id,[x0+(i+1)*dx, y0+(j+ip(v1,v2))*dy]); return id; };
+    const E2 = () => { const id=HID(i,j+1); if(!pos.has(id)) pos.set(id,[x0+(i+ip(v3,v2))*dx, y0+(j+1)*dy]); return id; };
+    const E3 = () => { const id=VID(i,j); if(!pos.has(id)) pos.set(id,[x0+i*dx, y0+(j+ip(v0,v3))*dy]); return id; };
+    const push = (a,b) => segs.push([a,b]);
+    switch(c){
+      case 1: push(E3(),E2()); break;   case 2: push(E2(),E1()); break;
+      case 3: push(E3(),E1()); break;   case 4: push(E0(),E1()); break;
+      case 6: push(E0(),E2()); break;   case 7: push(E3(),E0()); break;
+      case 8: push(E0(),E3()); break;   case 9: push(E0(),E2()); break;
+      case 11: push(E0(),E1()); break;  case 12: push(E3(),E1()); break;
+      case 13: push(E1(),E2()); break;  case 14: push(E3(),E2()); break;
+      case 5: { const m=(v0+v1+v2+v3)/4;
+        if(m<0){ push(E0(),E3()); push(E2(),E1()); } else { push(E0(),E1()); push(E3(),E2()); } break; }
+      case 10: { const m=(v0+v1+v2+v3)/4;
+        if(m<0){ push(E0(),E1()); push(E3(),E2()); } else { push(E0(),E3()); push(E2(),E1()); } break; }
+    }
+  }
+  const map = new Map();
+  segs.forEach((sg,i) => { for(const e of [0,1]){
+    const k = sg[e]; if(!map.has(k)) map.set(k,[]); map.get(k).push({i,e}); }});
+  const used = new Uint8Array(segs.length), loops = [];
+  for(let i=0;i<segs.length;i++){
+    if(used[i]) continue;
+    used[i] = 1;
+    const ids = [segs[i][0], segs[i][1]];
+    for(const grow of [1,0]){
+      while(true){
+        const tip = grow ? ids[ids.length-1] : ids[0];
+        const cands = map.get(tip) || [];
+        let nxt = null;
+        for(const c of cands) if(!used[c.i]){ nxt = c; break; }
+        if(!nxt) break;
+        used[nxt.i] = 1;
+        const other = segs[nxt.i][1-nxt.e];
+        if(grow) ids.push(other); else ids.unshift(other);
+      }
+    }
+    if(ids.length < 4) continue;
+    const line = ids.map(id => pos.get(id));
+    if(ids[0] !== ids[ids.length-1]) line.push(line[0].slice());
+    loops.push(line);
+  }
+  return loops;
+}
+function simplifyLoop(line, tol){
+  if(line.length < 4) return line;
+  const keep = new Uint8Array(line.length);
+  keep[0] = keep[line.length-1] = 1;
+  const st = [[0, line.length-1]];
+  while(st.length){
+    const [a,b] = st.pop();
+    if(b <= a+1) continue;
+    const ax=line[a][0], ay=line[a][1], vx=line[b][0]-ax, vy=line[b][1]-ay, L2=vx*vx+vy*vy;
+    let far=-1, fd=tol;
+    for(let i=a+1;i<b;i++){
+      const px=line[i][0]-ax, py=line[i][1]-ay;
+      const t = L2 > 1e-18 ? Math.max(0, Math.min(1, (px*vx+py*vy)/L2)) : 0;
+      const d = Math.hypot(px-vx*t, py-vy*t);
+      if(d > fd){ fd = d; far = i; }
+    }
+    if(far < 0) continue;
+    keep[far] = 1; st.push([a,far],[far,b]);
+  }
+  const out = [];
+  for(let i=0;i<line.length;i++) if(keep[i]) out.push(line[i]);
+  return out;
+}
+/* Marching squares puts a point on a grid edge, which on a cell of
+   eight tenths of a millimetre cuts a tenth off the inside of a cap.
+   Two Newton steps down the gradient put every point back on the true
+   contour, and cost nothing once the loop has been thinned. */
+function refineLoop(loop, f, iso){
+  const h = 0.004;
+  return loop.map(p => {
+    let x=p[0], y=p[1];
+    for(let k=0;k<3;k++){
+      const d = f(x,y) + iso;
+      if(Math.abs(d) < 2e-5) break;
+      const gx = (f(x+h,y)-f(x-h,y))/(2*h), gy = (f(x,y+h)-f(x,y-h))/(2*h);
+      const g2 = gx*gx + gy*gy;
+      if(g2 < 1e-9) break;
+      x -= d*gx/g2; y -= d*gy/g2;
+    }
+    return [x,y];
+  });
+}
+const loopLen = l => { let t=0; for(let i=1;i<l.length;i++) t += Math.hypot(l[i][0]-l[i-1][0], l[i][1]-l[i-1][1]); return t; };
+function orient(loop){
+  let a = 0;
+  for(let i=0;i<loop.length-1;i++) a += loop[i][0]*loop[i+1][1] - loop[i+1][0]*loop[i][1];
+  return a < 0 ? loop.slice().reverse() : loop;
+}
+/* Restart a loop at the point ON it nearest pt, cut into the edge where
+   it falls. Snapping to a vertex it already had leaves a chord the
+   length of one simplified segment at the start of every lap, and that
+   chord stacks up the wall as a seam. */
+function startAt(loop, pt){
+  const l = orient(loop);
+  if(!pt) return l;
+  const closed = Math.hypot(l[0][0]-l[l.length-1][0], l[0][1]-l[l.length-1][1]) < 1e-9;
+  const body = closed ? l.slice(0,-1) : l.slice();
+  const n = body.length;
+  if(n < 3) return l;
+  let bi=0, bd=1e9, bp=null;
+  for(let i=0;i<n;i++){
+    const a=body[i], b=body[(i+1)%n];
+    const vx=b[0]-a[0], vy=b[1]-a[1], L2=vx*vx+vy*vy;
+    const t = L2 > 1e-18 ? Math.max(0, Math.min(1, ((pt[0]-a[0])*vx + (pt[1]-a[1])*vy)/L2)) : 0;
+    const px=a[0]+vx*t, py=a[1]+vy*t;
+    const d = Math.hypot(px-pt[0], py-pt[1]);
+    if(d < bd){ bd=d; bi=i; bp=[px,py]; }
+  }
+  const out = [bp.slice()];
+  for(let k=1;k<=n;k++) out.push(body[(bi+k)%n].slice());
+  out.push(bp.slice());
+  return out;
+}
+
+/* ── one wall, one path ────────────────────────────────────────────
+   Where the drawn line crosses itself it encloses voids, and a void's
+   boundary is a loop of its own that a single spiral cannot reach. So
+   each one is spliced into the loop around it: the path crosses the
+   wall, goes round the inside, and crosses back a bead-spacing further
+   along - it loops back on itself and carries on. Every profile comes
+   out as one continuous closed path, whatever the drawing does.     */
+function resampleClosed(loop, step){
+  const L = loopLen(loop);
+  if(!(L > 0)) return loop.slice(0,-1);
+  const n = Math.max(16, Math.round(L/step));
+  const out = [];
+  let k = 0, acc = 0;
+  const seg = i => Math.hypot(loop[i+1][0]-loop[i][0], loop[i+1][1]-loop[i][1]);
+  for(let i=0;i<n;i++){
+    const target = L*i/n;
+    while(k < loop.length-2 && acc + seg(k) < target){ acc += seg(k); k++; }
+    const d = seg(k) || 1e-9;
+    const t = Math.max(0, Math.min(1, (target-acc)/d));
+    out.push([loop[k][0]+(loop[k+1][0]-loop[k][0])*t, loop[k][1]+(loop[k+1][1]-loop[k][1])*t]);
+  }
+  return out;
+}
+function pointIn(pt, loop){
+  let c = false;
+  for(let i=0, j=loop.length-2; i<loop.length-1; j=i++){
+    const yi=loop[i][1], yj=loop[j][1];
+    if((yi > pt[1]) !== (yj > pt[1]) &&
+       pt[0] < (loop[j][0]-loop[i][0])*(pt[1]-yi)/((yj-yi) || 1e-12) + loop[i][0]) c = !c;
+  }
+  return c;
+}
+const signedArea = u => { let a=0; for(let i=0;i<u.length;i++){ const j=(i+1)%u.length;
+  a += u[i][0]*u[j][1] - u[j][0]*u[i][1]; } return a; };
+/* Nearest pair of vertices between two loops, coarse then local, so a
+   couple of thousand points a side still costs nothing. */
+function nearestPair(A, B){
+  const sa = Math.max(1, Math.floor(A.length/160)), sb = Math.max(1, Math.floor(B.length/160));
+  let bi=0, bj=0, bd=Infinity;
+  for(let i=0;i<A.length;i+=sa) for(let j=0;j<B.length;j+=sb){
+    const dx=A[i][0]-B[j][0], dy=A[i][1]-B[j][1], d=dx*dx+dy*dy;
+    if(d < bd){ bd=d; bi=i; bj=j; }
+  }
+  for(let i=bi-sa;i<=bi+sa;i++) for(let j=bj-sb;j<=bj+sb;j++){
+    const ii=(i+A.length)%A.length, jj=(j+B.length)%B.length;
+    const dx=A[ii][0]-B[jj][0], dy=A[ii][1]-B[jj][1], d=dx*dx+dy*dy;
+    if(d < bd){ bd=d; bi=ii; bj=jj; }
+  }
+  return [bi, bj];
+}
+function stitchLoops(loops){
+  if(loops.length < 2) return { loop:loops[0], bridges:0 };
+  const rs = 0.05;                                   // 0.5mm, even, so a splice can step along
+  const arr = loops.map((l,i) => {
+    const u = resampleClosed(l, rs);
+    // depth says which are solid and which are voids; a void runs the other way
+    const depth = loops.filter((o,k) => k !== i && pointIn(l[0], o)).length;
+    if((signedArea(u) > 0) !== (depth % 2 === 0)) u.reverse();
+    return u;
+  }).sort((a,b) => b.length - a.length);
+  const sk = Math.max(2, Math.round(passOff()*2/rs));  // cross back one pass-spacing along
+  let M = arr[0], bridges = 0;
+  for(let q=1;q<arr.length;q++){
+    const B = arr[q];
+    if(M.length < 2*sk+6 || B.length < 2*sk+6) continue;
+    const [bi, bj] = nearestPair(M, B);
+    const n = M.length, m = B.length, out = [];
+    for(let k=sk; k<=n; k++) out.push(M[(bi+k)%n]);      // round the outside, ending at the crossing
+    for(let k=0; k<=m-sk; k++) out.push(B[(bj+k)%m]);    // across, round the inside, and back
+    M = out; bridges++;
+  }
+  M.push(M[0].slice());
+  return { loop:M, bridges };
+}
+
+/* ── the toolpath ──────────────────────────────────────────────────
+   The stroke is 5.5 mm across because it is two 3 mm beads overlapped
+   by half a millimetre. Step half a bead in from the edge you drew and
+   the two pass centres fall at +-1.25 mm - and they are not two paths
+   at all, they are one closed loop that runs out along one side, round
+   the cap and back along the other. Which is a vase.                */
+const lineArea = (w) => w*S.layer - S.layer*S.layer*(1 - Math.PI/4);
+/* Both passes are pressed against each other, so what the pair lays is
+   the finished 5.5 mm stroke, halved - not two free beads. */
+const passArea = () => lineArea(strokeMM())/2;
+/* Speed first, with a volume ceiling. The machine runs the bead at a
+   set millimetres a second and is only slowed where that would ask
+   the extruder for more clay a second than it will give. */
+const printFeed = () => {
+  const a = Math.max(passArea(), 1e-6);
+  return Math.max(30, Math.round(60*Math.min(GC.speed, GC.maxVol/a)));
+};
+const volRate = (f) => passArea()*f/60;
+
+/* Closest the path comes to itself, counting only stretches it left
+   a while ago. Two passes of a wall sit a bead's overlap apart and
+   nothing should sit closer, or the nozzle lays over what it just
+   laid - which is the whole thing the slit is here to avoid. */
+/* The closest the wall comes to a different part of itself. Different
+   is the word doing the work: a path that turns tightly comes close
+   to itself around the turn, and that is a turn, not a doubled wall.
+   Skip anything inside six millimetres of path - rather more than the
+   longest way round the tightest turn the contour can take - and what
+   is left is two passes that really did meet. */
+function selfGap(loop){
+  const n = loop.length, cum = [0];
+  for(let i=1;i<n;i++) cum.push(cum[i-1] + Math.hypot(loop[i][0]-loop[i-1][0], loop[i][1]-loop[i-1][1]));
+  const tot = cum[n-1] || 1;
+  let m = 1e9;
+  for(let i=0;i<n;i++) for(let j=i+1;j<n;j++){
+    const ds = Math.abs(cum[j]-cum[i]);
+    if(Math.min(ds, tot-ds) < passOff()*4.8) continue;
+    const d = Math.hypot(loop[j][0]-loop[i][0], loop[j][1]-loop[i][1]);
+    if(d < m) m = d;
+  }
+  return m;
+}
+const capped = o => !!(o.inlets && o.inlets.some(c => c[10] > 0 || c[11] > 0));
+function uncap(o){
+  const h0 = inletHalf();
+  for(const c of o.inlets){ c[8]=h0; c[9]=h0; c[10]=0; c[11]=0; }
+  o.field = fieldFn(o); o.dirty = true; o.tp = null;
+}
+function ribbonToolpath(o, plain){
+  if(o.segs.length < 2) return null;
+  const f = ribField(o), inset = insetU(), box = o.box;
+  const res = Math.max(96, Math.min(1600, Math.round((box[2]-box[0])/0.08)));
+  let loops = isoLoops((x,y) => f(x,y) + inset, box[0], box[2], box[1], box[3], res)
+                .filter(l => l.length > 6)
+                .map(l => refineLoop(simplifyLoop(l, 0.005), f, inset))
+                .filter(l => loopLen(l) > passOff()*8);
+  if(!loops.length) return null;
+  loops.sort((a,b) => loopLen(b) - loopLen(a));
+  /* With the slits cut there is normally nothing left to splice: the
+     voids are bays off the outside and the contour is already one
+     loop. The splice stays as a backstop for anything the cut missed. */
+  const st = stitchLoops(loops);
+  let loop = st.bridges ? simplifyLoop(st.loop, 0.005) : st.loop;
+  /* A cap is a nicety; one unbroken line is not. Where giving an end
+     its round would walk the path back into itself - two stops at one
+     knot, or a knot too tight to hold a disc - take the caps off and
+     settle for the hairline. */
+  if(!plain && capped(o) && selfGap(loop) < (strokeMM()*MM - 2*insetU())*0.65){
+    uncap(o);
+    return ribbonToolpath(o, true);
+  }
+  /* And the same bargain at a stop. A kiss is a nicety; a wall laid
+     clear of its own bead is not. Where the round end sits so close
+     to the strand it stops against that the two passes crowd, give
+     the stop another half millimetre of air and look again. */
+  if(!plain && o.gaps && (o.open || 0) < 0.2
+     && selfGap(loop) < (strokeMM()*MM - 2*insetU())*0.72){
+    o.open = (o.open || 0) + 0.05;
+    o.inlets = null; o.gaps = null; o.live = null; o.field = null; o.tp = null; o.dirty = true;
+    return ribbonToolpath(o, plain);
+  }
+  loop = startAt(loop, [o.pts[0].x, o.pts[0].y]);
+  const layerU = S.layer*MM;
+  const laps = Math.max(2, Math.round(o.depth/S.layer));
+  const L = loopLen(loop) || 1;
+  const path = [];
+  for(const p of loop) path.push({ x:p[0], y:p[1], z:layerU });     // one flat lap down
+  for(let k=1;k<laps;k++){
+    const z0 = k*layerU;
+    let acc = 0;
+    for(let i=1;i<loop.length;i++){
+      acc += Math.hypot(loop[i][0]-loop[i-1][0], loop[i][1]-loop[i-1][1]);
+      path.push({ x:loop[i][0], y:loop[i][1], z:z0 + layerU*(acc/L) });
+    }
+  }
+  return { path, loop, top:laps*layerU, laps, bridges:st.bridges,
+           inlets:(o.inlets||[]).length, loops:loops.length, len:L };
+}
+/* ── the Ginger ────────────────────────────────────────────
+   Klipper, not Marlin. The print is bracketed by START_PRINT and
+   END_PRINT macros, the barrel has three heated zones, and E is a
+   volume: EXTRUDER_ROTATION_VOLUME makes E1 one cubic millimetre of
+   clay rather than a millimetre of filament, which is why the pass
+   area below can be written straight into E. Every number is read off
+   a shelf this machine actually printed. */
+const GC = {
+  bedTemp:75, zoneTemp:190,            // bed, and all three barrel zones
+  speed:11.0, travelSpeed:11.0, zSpeed:33.3,
+  accelPrint:500, accelTravel:1000, scv:3,
+  pa:0.30, paSmooth:0.50,
+  rotExtruder:456, rotMixer:8000,      // mm^3 a rotation: extruder, then mixer
+  maxVol:200,                          // mm^3/s the extruder will not be asked past
+  fan:0,                               // the shelf file never turned it on
+  zhop:1.50, retractF:9000,
+  retract:30, unretract:40,            // mm^3, a fixed prime, not material-derived
+  purgeLayer:2, purgePark:10000, purgeLength:500, purgeSpeed:400, purgeQty:5000,
+  /* The park. A wall this fat will not let go of the nozzle if the
+     pressure is yanked out at the top, so the raise is walked up a
+     millimetre at a time and the retraction dribbled off across the
+     whole of it - the same hundred millimetres the shelf file took to
+     come off its last bead. */
+  parkRaise:100, parkStep:1.0, parkRetract:100,
+  originX:500, originY:500             // the middle of the Ginger's bed
+};
+
+/* The line the nozzle walks: one closed loop, switchbacks and all.
+   Kept on the ribbon, because contouring it is not a per-frame job. */
+function ribPath(o){
+  if(!o.tp){
+    const t = ribbonToolpath(o);
+    o.tp = t ? t.loop.map(p => ({ x:p[0], y:p[1] })) : [];
+  }
+  return o.tp.length ? o.tp : null;
+}
+function ribbonGcode(o, idx){
+  const tp = ribbonToolpath(o);
+  if(!tp) return null;
+  const mm = u => u/MM;
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(const p of tp.loop){ x0=Math.min(x0,p[0]); x1=Math.max(x1,p[0]); y0=Math.min(y0,p[1]); y1=Math.max(y1,p[1]); }
+  /* Centre the shelf on the bed point the Ginger works around, since
+     each shelf prints on its own. The reference file laid its work
+     between X83 and X508 and Y101 and Y322, so the middle of that is
+     where a single piece belongs. */
+  const cx=(x0+x1)/2, cy=(y0+y1)/2;
+  const PX = p => GC.originX + mm(p.x - cx), PY = p => GC.originY + mm(p.y - cy);
+  const area = passArea(), F = printFeed();
+  const w = mm(x1-x0)+BW(), d = mm(y1-y0)+BW(), h = mm(tp.top);
+  const L = [];
+  L.push('; Malleable S1 - ribbon shelf ' + (idx+1) + ' of ' + S.ribs.length);
+  L.push('; Mode: SPIRAL VASE | Nozzle: ' + S.bead.toFixed(1) + 'mm laying a '
+       + BW().toFixed(1) + 'mm bead | Machine: Ginger');
+  L.push('; The drawn stroke is ' + strokeMM().toFixed(1) + 'mm across: two ' + BW().toFixed(1)
+       + 'mm beads overlapped by ' + S.lap.toFixed(1) + 'mm.');
+  L.push('; One closed loop a lap carries both of them - out along one side at +'
+       + (passOff()/MM).toFixed(2) + 'mm, round the cap, back at -' + (passOff()/MM).toFixed(2) + 'mm.');
+  L.push('; bead ' + BW().toFixed(1) + ' x ' + S.layer.toFixed(2) + 'mm, pair lays '
+       + lineArea(strokeMM()).toFixed(3) + 'mm^2 so each pass is ' + area.toFixed(3)
+       + 'mm^2 at ' + (F/60).toFixed(1) + 'mm/s -> ' + volRate(F).toFixed(1)
+       + 'mm^3/s of a ' + GC.maxVol.toFixed(1) + 'mm^3/s ceiling');
+  L.push('; ' + tp.laps + ' laps, lap length ' + mm(tp.len).toFixed(0) + 'mm, footprint '
+       + w.toFixed(1) + ' x ' + d.toFixed(1) + 'mm, shelf projects ' + h.toFixed(1) + 'mm off the wall');
+  if(tp.inlets) L.push('; the drawing closes ' + tp.inlets + ' void' + (tp.inlets>1?'s':'')
+       + ' - each is opened to the outside by a ' + S.inlet.toFixed(1)
+       + 'mm slit, so the profile is one loop with no doubled wall: the path jogs in, '
+       + 'round the bay and back out');
+  if(tp.bridges) L.push('; WARNING: ' + tp.bridges + ' void' + (tp.bridges>1?'s':'')
+       + ' could not be opened by a slit and had to be spliced with a doubled crossing '
+       + (passOff()*2/MM).toFixed(2) + 'mm wide');
+  if(w > BUILD || d > BUILD || h > BUILD) L.push('; WARNING: this shelf does not fit the ' + BUILD + 'mm cube');
+  /* The preamble, in the order the reference file uses it: START_PRINT
+     to bring the bed and the three barrel zones up and purge at the
+     machine's own purge station, then units, absolute XYZ, relative E,
+     pressure advance, and the rotation distances that make E a volume.
+     No G28, no bed mesh, no prime line drawn on the plate - the macro
+     does all of that, where the machine wants it done. */
+  L.push('START_PRINT BED_TEMPERATURE=' + GC.bedTemp
+       + ' KAMP_LEVELING=0'
+       + ' EXTRUDER_ROTATION_VOLUME=' + GC.rotExtruder
+       + ' MIXING_STEPPER_ROTATION_VOLUME=' + GC.rotMixer
+       + ' PURGE_LAYER_HEIGHT=' + GC.purgeLayer
+       + ' PURGE_PARKING_SPEED=' + GC.purgePark
+       + ' PURGE_LENGHT=' + GC.purgeLength
+       + ' PURGE_SPEED=' + GC.purgeSpeed
+       + ' PURGE_MATERIAL_QUANTITY=' + GC.purgeQty
+       + ' EXTRUDER_TEMPERATURE=' + GC.zoneTemp
+       + ' EXTRUDER_TEMPERATURE_INITIAL_LAYER=' + GC.zoneTemp
+       + ' PRESSURE_ADVANCE=' + GC.pa.toFixed(2)
+       + ' PRESSURE_ADVANCE_SMOOTH_TIME=' + GC.paSmooth.toFixed(2)
+       + ' ZONE_1_TEMPERATURE=' + GC.zoneTemp
+       + ' ZONE_2_TEMPERATURE=' + GC.zoneTemp
+       + ' ZONE_3_TEMPERATURE=' + GC.zoneTemp);
+  L.push('G21 ; mm units');
+  L.push('G90 ; absolute positioning');
+  L.push('M83 ; relative extrusion');
+  L.push('SET_PRESSURE_ADVANCE EXTRUDER=extruder SMOOTH_TIME=' + GC.paSmooth.toFixed(2));
+  L.push('SET_PRESSURE_ADVANCE ADVANCE=' + GC.pa.toFixed(2) + ' ; override pressure advance value');
+  L.push('SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=extruder DISTANCE=' + GC.rotExtruder);
+  L.push('SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=mixing_stepper DISTANCE=' + GC.rotMixer);
+  L.push('M106 S' + Math.round(GC.fan));
+  L.push('SET_VELOCITY_LIMIT SQUARE_CORNER_VELOCITY=' + GC.scv);
+  L.push('SET_VELOCITY_LIMIT ACCEL=' + GC.accelPrint + ' ; print accel (flat, whole print)');
+  L.push('G92 E0');
+  const travelF = Math.max(60, Math.round(GC.travelSpeed*60));
+  const zF = Math.max(60, Math.round(GC.zSpeed*60));
+  const first = tp.path[0];
+  L.push('SET_VELOCITY_LIMIT ACCEL=' + GC.accelTravel + ' ; travel accel');
+  L.push('G1 Z' + (mm(first.z) + GC.zhop).toFixed(3) + ' F' + zF + ' ; rise clear of the plate');
+  L.push('G1 X' + PX(first).toFixed(3) + ' Y' + PY(first).toFixed(3) + ' Z' + mm(first.z).toFixed(3) + ' F' + travelF + ' ; to the start of the loop');
+  L.push('SET_VELOCITY_LIMIT ACCEL=' + GC.accelPrint + ' ; restore print accel');
+  let fanOn = false, prev = first, total = 0;
+  const n = tp.path.length;
+  for(let i=1;i<n;i++){
+    const p = tp.path[i];
+    const ddx = mm(p.x-prev.x), ddy = mm(p.y-prev.y), ddz = mm(p.z-prev.z);
+    const seg = Math.hypot(ddx, ddy, ddz);
+    if(seg < 1e-4){ prev = p; continue; }
+    total += seg;
+    if(GC.fan > 0 && !fanOn && p.z > S.layer*1.5*MM){ L.push('M106 S' + Math.round(GC.fan) + ' ; part cooling fan'); fanOn = true; }
+    L.push('G1 X' + PX(p).toFixed(3) + ' Y' + PY(p).toFixed(3) + ' Z' + mm(p.z).toFixed(3)
+         + ' E' + (area*seg).toFixed(4) + ' F' + F);
+    prev = p;
+  }
+  L.push('; travels: 0');
+  L.push('M106 S0 ; fan off');
+  /* ── the park raise ──────────────────────────────────────────
+     Straight up from where the last bead ended, a millimetre at a
+     time, with the retraction spread across the whole raise rather
+     than pulled in one go at the top: a wall this fat will not let go
+     of the nozzle if the pressure is yanked, and easing it off over a
+     hundred millimetres is what keeps the top edge from coming with
+     it. */
+  const zEnd = mm(prev.z);
+  const pxEnd = PX(prev).toFixed(3), pyEnd = PY(prev).toFixed(3);
+  const steps = Math.max(1, Math.round(GC.parkRaise/Math.max(GC.parkStep, 0.05)));
+  const dz = GC.parkRaise/steps, dE = GC.parkRetract/steps;
+  L.push('; --- park: raise the toolhead clear of the shelf, retracting over the full raise ---');
+  L.push('G92 E0 ; reset E for the park retraction');
+  L.push('G1 X' + pxEnd + ' Y' + pyEnd + ' Z' + zEnd.toFixed(3) + ' F' + travelF + ' ; hold where the last bead ended');
+  for(let k=1;k<=steps;k++)
+    L.push('G1 X' + pxEnd + ' Y' + pyEnd + ' Z' + (zEnd + dz*k).toFixed(3) + ' E-' + dE.toFixed(4) + ' F' + travelF + ' ; park raise + retract');
+  L.push('; retracted ' + GC.parkRetract.toFixed(1) + 'mm^3 across the ' + GC.parkRaise.toFixed(1) + 'mm park raise, to Z' + (zEnd + GC.parkRaise).toFixed(3));
+  L.push('END_PRINT');
+  L.push('; path length ' + total.toFixed(0) + 'mm, ' + (total*area/1000).toFixed(1) + 'cm^3');
+  return L.join('\n') + '\n';
+}
+/* The clock at the moment the button is pressed, so a morning of
+   exports sorts by name instead of piling up as (1), (2), (3) in the
+   downloads folder. Read once per export, not once per file, or a
+   batch that straddles a second comes out stamped two different ways. */
+const fileStamp = () => {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate())
+       + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+};
+function exportGcode(){
+  if(!S.ribs.length){ say('Nothing to slice'); return; }
+  const ts = fileStamp();
+  say('Slicing ' + S.ribs.length + ' shelf' + (S.ribs.length>1?'s':'') + '...');
+  setTimeout(() => {
+    let made = 0;
+    S.ribs.forEach((o, i) => {
+      setTimeout(() => {
+        const g = ribbonGcode(o, i);
+        if(g){ made++; download('malleable-s1-shelf' + (i+1) + '_ginger_' + ts + '.gcode', new Blob([g], {type:'text/plain'})); }
+        if(i === S.ribs.length-1) say(made ? made + ' gcode file' + (made>1?'s':'') + ' saved' : 'Nothing to slice');
+      }, i*350);
+    });
+  }, 16);
+}
+/* The elevation as drawn, at full size: the outline of every stroke,
+   which is the thing you would trace on the wall. */
+function exportSVG(){
+  if(!S.ribs.length){ say('Nothing to draw'); return; }
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9, body='';
+  for(const o of S.ribs){
+    const f = ribField(o), b = o.box;
+    const res = Math.max(96, Math.min(1200, Math.round((b[2]-b[0])/0.1)));
+    for(const l of isoLoops(f, b[0], b[2], b[1], b[3], res)){
+      if(l.length < 6) continue;
+      const s = simplifyLoop(l, 0.008);
+      body += '<path d="M' + s.map(p => (p[0]/MM).toFixed(2) + ' ' + (-p[1]/MM).toFixed(2)).join('L') + 'Z"/>';
+      for(const p of s){ x0=Math.min(x0,p[0]); x1=Math.max(x1,p[0]); y0=Math.min(y0,-p[1]); y1=Math.max(y1,-p[1]); }
+    }
+  }
+  if(!body){ say('Nothing to draw'); return; }
+  const m = 1;
+  const X=(x0/MM)-m*10, Y=(y0)/MM-m*10, W=(x1-x0)/MM+m*20, H=(y1-y0)/MM+m*20;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W.toFixed(1) + 'mm" height="' + H.toFixed(1)
+    + 'mm" viewBox="' + X.toFixed(1) + ' ' + Y.toFixed(1) + ' ' + W.toFixed(1) + ' ' + H.toFixed(1) + '">'
+    + '<g fill="none" stroke="#000" stroke-width="0.4" fill-rule="evenodd">' + body + '</g></svg>';
+  download('malleable-s1-elevation.svg', new Blob([svg], {type:'image/svg+xml'}));
+  say('Elevation SVG saved at full size');
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   8 · TOOL RAIL
+   ══════════════════════════════════════════════════════════════════ */
+const sw = 'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"';
+const I = {
+  select:'<path d="M4 2l10.5 7.6-4.6.8 2.4 4.6-1.9.9-2.4-4.6L4 15z" fill="currentColor"/>',
+  curve:'<path d="M2.4 14.6C2.4 8.4 5.4 4 9 4s6.6 4.4 6.6 10.6" ' + sw + '/>'
+    + '<rect x="1" y="13.2" width="2.8" height="2.8" ' + sw + '/>'
+    + '<rect x="7.6" y="2.6" width="2.8" height="2.8" ' + sw + '/>'
+    + '<rect x="14.2" y="13.2" width="2.8" height="2.8" ' + sw + '/>',
+  line:'<path d="M2.6 14.4V8.2a2.6 2.6 0 012.6-2.6h4.2" ' + sw + '/>'
+    + '<circle cx="2.6" cy="14.4" r="1.5" ' + sw + '/><circle cx="12" cy="5.6" r="1.5" ' + sw + '/>',
+  tilt:'<path d="M2.4 6.2L9 3l6.6 3.2L9 9.4z" ' + sw + '/><path d="M2.4 6.2v5.6L9 15l6.6-3.2V6.2" ' + sw + ' opacity=".5"/>',
+  hand:'<path d="M6.2 9.4V3.9a1.2 1.2 0 112.4 0V8m0-.6V3.2a1.2 1.2 0 012.4 0V8m0-.9a1.2 1.2 0 112.4 0v4.3c0 2.5-1.8 4.4-4.4 4.4-2.2 0-3.3-.8-4.4-2.4L3.4 11c-.6-.9.5-2 1.4-1.4z" ' + sw + '/>',
+  zoom:'<circle cx="7.8" cy="7.8" r="5.2" ' + sw + '/><path d="M11.6 11.6L16 16" ' + sw + '/>'
+};
+const TOOLS = [
+  ['select','Selection','V'],
+  null,
+  ['curve','Control points','C'], ['line','Straight runs','L'],
+  null,
+  ['tilt','Pull off axis','R'], ['hand','Pan','H'], ['zoom','Zoom','Z']
+];
+const railEl = document.getElementById('rail');
+TOOLS.forEach(t => {
+  if(!t){ railEl.appendChild(Object.assign(document.createElement('div'), { className:'rail-sep' })); return; }
+  const [id,title,key] = t;
+  const b = document.createElement('button');
+  b.className = 'tool'; b.type = 'button'; b.title = title + '  (' + key + ')';
+  b.dataset.tool = id; b.setAttribute('aria-label', title);
+  b.innerHTML = '<svg viewBox="0 0 18 18" aria-hidden="true">' + I[id] + '</svg>';
+  b.onclick = () => setTool(id);
+  railEl.appendChild(b);
+});
+const CURSOR = { select:'default', curve:'crosshair', line:'crosshair', tilt:'move', hand:'grab', zoom:'zoom-in' };
+const HINTS = {
+  select:'Drag a shelf to move it - drag a control point to reshape the curve - drag empty space to look off axis',
+  curve:'Click the control points - the curve is pulled towards them - click the first again to close - double-click or Enter finishes',
+  line:'Click each turn - double-click or Enter finishes - Esc cancels',
+  tilt:'Drag to look at the path off axis - it glides back when you let go, or hold it where you put it',
+  hand:'Drag to pan',
+  zoom:'Click to zoom in - alt-click to zoom out'
+};
+function setTool(id){
+  if(poly && id !== poly.mode) polyFinish();
+  S.tool = id;
+  railEl.querySelectorAll('.tool').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
+  viewEl.style.cursor = CURSOR[id] || 'crosshair';
+  document.getElementById('hint').textContent = HINTS[id] || '';
+  buildOpts();
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   9 · OPTIONS BAR + INSPECTOR
+   ══════════════════════════════════════════════════════════════════ */
+const optsEl = document.getElementById('opts');
+const panel = document.getElementById('panel');
+const el = (tag,cls,html) => { const e = document.createElement(tag); if(cls) e.className = cls; if(html != null) e.innerHTML = html; return e; };
+const oGroup = () => { const g = el('div','ogrp'); optsEl.appendChild(g); return g; };
+function oRange(grp, label, min, max, st, get, set, fmt){
+  grp.appendChild(el('label',null,label));
+  const r = document.createElement('input');
+  r.type='range'; r.min=min; r.max=max; r.step=st; r.value=get();
+  r.setAttribute('aria-label', label);
+  const out = el('output',null,String((fmt||(v=>v))(get())));
+  r.oninput = () => { set(parseFloat(r.value)); out.textContent = String((fmt||(v=>v))(parseFloat(r.value))); };
+  r.onchange = () => snap();
+  grp.append(r,out);
+}
+function oCheck(grp, label, get, set){
+  const l = el('label','chk');
+  const i = document.createElement('input');
+  i.type='checkbox'; i.checked=get();
+  i.onchange = () => { set(i.checked); };
+  l.append(i, document.createTextNode(label));
+  grp.appendChild(l);
+}
+function buildOpts(){
+  optsEl.innerHTML = '';
+  const t = TOOLS.find(x => x && x[0] === S.tool);
+  optsEl.appendChild(el('div','tname', t ? t[1] : S.tool));
+  if(S.tool === 'curve'){
+    const g = oGroup();
+    oRange(g,'Depth',20,BUILD,5, ()=>S.depth, v=>{S.depth=v;}, v=>v+'mm');
+    g.appendChild(el('label',null,'Degree'));
+    g.appendChild(el('output',null,'3'));
+  } else if(S.tool === 'tilt'){
+    const g = oGroup();
+    oCheck(g,'Hold the view', ()=>S.hold, v=>{S.hold=v; if(!v){ S.az = 0; S.el = 0; } buildPanel();});
+  } else if(S.tool === 'line'){
+    const g = oGroup();
+    oRange(g,'Depth',20,BUILD,5, ()=>S.depth, v=>{S.depth=v;}, v=>v+'mm');
+    oRange(g,'Corner',0,45,1, ()=>S.corner, v=>{S.corner=v; rebuildAll(); markAll();}, v=>v+'mm');
+    oCheck(g,'Snap 90°', ()=>S.ortho, v=>{S.ortho=v; rebuildAll(); markAll(); buildPanel();});
+  }
+  const g2 = oGroup();
+  oRange(g2,'Blend',0,16,0.5, ()=>S.blend, v=>{S.blend=v; markAll();}, v=>v.toFixed(1)+'mm');
+  if(innerWidth >= 1240){
+    const g3 = oGroup();
+    oRange(g3,'Nozzle',0.4,16,0.1, ()=>S.bead, v=>{S.bead=v; markAll();}, v=>v.toFixed(1)+'mm');
+    oRange(g3,'Lays',0.4,20,0.1, ()=>S.spread, v=>{S.spread=v; markAll();}, v=>BW().toFixed(1)+'mm');
+    oRange(g3,'Layer',0.4,6,0.05, ()=>S.layer, v=>{S.layer=v;}, v=>v.toFixed(2)+'mm');
+    g3.appendChild(el('label',null,'Stroke'));
+    g3.appendChild(el('output',null,strokeMM().toFixed(1)+'mm'));
+  }
+}
+let optsW = innerWidth;
+addEventListener('resize', () => {
+  if((optsW >= 1240) !== (innerWidth >= 1240)){ optsW = innerWidth; buildOpts(); }
+  optsW = innerWidth;
+});
+function slider(parent, label, min, max, st, get, set, fmt){
+  const row = el('div','row');
+  row.appendChild(el('label',null,label));
+  const r = document.createElement('input');
+  r.type='range'; r.min=min; r.max=max; r.step=st; r.value=get();
+  r.setAttribute('aria-label', label);
+  const out = el('output',null,String((fmt||(v=>v))(get())));
+  r.oninput = () => { set(parseFloat(r.value)); out.textContent = String((fmt||(v=>v))(parseFloat(r.value))); };
+  r.onchange = () => { snap(); buildPanel(); };
+  row.append(r,out); parent.appendChild(row);
+}
+function check(parent, label, get, set){
+  const l = el('label','chk');
+  const i = document.createElement('input');
+  i.type='checkbox'; i.checked=get();
+  i.onchange = () => { set(i.checked); sync(); };
+  l.append(i, document.createTextNode(label));
+  parent.appendChild(l);
+}
+function button(parent, label, fn){
+  const b = document.createElement('button');
+  b.type='button'; b.className='btn'; b.textContent=label; b.onclick=fn;
+  parent.appendChild(b);
+}
+function sect(title){
+  const s = el('div','sect');
+  if(title) s.appendChild(el('h2',null,title));
+  panel.appendChild(s);
+  return s;
+}
+function setInvert(v){
+  S.invert = v;
+  document.documentElement.setAttribute('data-theme', v ? 'dark' : 'light');
+}
+/* The panel is pared back to the one thing you leave with. Everything
+   it used to hold is still here behind this switch, and still built
+   the same way, because the day you want to tune a bead again it
+   should be a word, not an afternoon. */
+const PANEL_FULL = false;
+/* The twelve pigments, as a grid of swatches: the same grid and the
+   same twelve as the other plates, and the choice carries between
+   them. This plate shows the reduced panel, so it is built there as
+   well as in the full one. */
+function finishSection(){
+  const sf = sect('Finish');
+  const swg = el('div','swg');
+  FIN.forEach(c => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sw' + (c.hex ? '' : ' raw');
+    b.title = c.name; b.setAttribute('aria-label', c.name);
+    b.setAttribute('aria-pressed', String(c.hex === S.col));
+    if(c.hex) b.style.background = c.hex;
+    b.onclick = () => setFinish(c.hex);
+    swg.appendChild(b);
+  });
+  sf.appendChild(swg);
+  sf.appendChild(el('div','hint', S.col
+    ? finName(S.col) + ' throughout - and the other plates are wearing it too.'
+    : 'No pigment - the shelf as it comes off the machine, on paper.'));
+
+}
+function buildPanel(){
+  panel.innerHTML = '';
+  const sel = selRibs();
+
+  if(!PANEL_FULL){
+    const e = sect('Export');
+    button(e, 'GCODE', exportGcode);
+    finishSection();
+    return;
+  }
+
+  const a = sect('Shelf');
+  if(!sel.length) a.appendChild(el('div','hint','Nothing selected. Draw a path, or click a shelf to pick it up.'));
+  else {
+    slider(a,'Depth',20,BUILD,5, ()=>sel[0].depth, v=>sel.forEach(o=>o.depth=v), v=>v+'mm');
+    const sz = ribSize(sel[0]);
+    a.appendChild(el('div','hint', sel.length > 1 ? sel.length + ' shelves selected'
+      : Math.round(sz.w) + ' × ' + Math.round(sz.h) + 'mm on the wall, ' + Math.round(sz.d)
+        + 'mm deep · ' + Math.max(2, Math.round(sz.d/S.layer)) + ' laps · '
+        + (sel[0].len/MM).toFixed(0) + 'mm of path'));
+    const g = el('div','grid2'); a.appendChild(g);
+    button(g,'Duplicate', duplicateSel);
+    button(g,'Delete', deleteSel);
+  }
+
+  const b = sect('Path');
+  slider(b,'Blend',0,16,0.5, ()=>S.blend, v=>{S.blend=v; markAll();}, v=>v.toFixed(1)+'mm');
+  slider(b,'Corner',0,45,1, ()=>S.corner, v=>{S.corner=v; rebuildAll(); markAll();}, v=>v+'mm');
+  check(b,'Snap near-orthogonal runs', ()=>S.ortho, v=>{S.ortho=v; rebuildAll(); markAll();});
+  if(S.ortho){
+    slider(b,'Angle',3,25,1, ()=>S.orthoTol, v=>{S.orthoTol=v; rebuildAll(); markAll();}, v=>v+'°');
+    slider(b,'Min run',8,60,1, ()=>S.runMin, v=>{S.runMin=v; rebuildAll(); markAll();}, v=>v+'mm');
+  }
+  b.appendChild(el('div','hint','A blend joins a curve to itself where it runs back alongside itself, so a scroll grows a fillet instead of a crease; where it crosses itself outright it is left alone, and the two strands meet in a corner. Corners are always rounded, snapped or not.'));
+
+  const i = sect('Inlet');
+  slider(i,'Clearance',0,14,0.5, ()=>S.inlet, v=>{S.inlet=v; markAll();}, v=>v ? v.toFixed(1)+'mm' : 'touching');
+  const forced = S.ribs.reduce((t,o) => Math.max(t, o.open || 0), 0);
+  const stop = S.ribs.reduce((t,o) => t + ((ribField(o), o.gaps) || []).length, 0);
+  const cut  = S.ribs.reduce((t,o) => t + (o.inlets || []).length, 0);
+  i.appendChild(el('div','hint', stop || cut
+    ? [ stop ? stop + ' loop' + (stop>1?'s':'') + ' stopped short at the crossing that closed the void: '
+             + 'the stretch comes out of the drawn line, so what is left ends in a semicircle of the '
+             + 'stroke, the way a drawn line ends, a kiss clear of the arms it crossed.' : '',
+        cut ? cut + ' slit' + (cut>1?'s':'') + ' cut through the wall, where nothing crosses and there '
+            + 'was no stretch of line to take.' : '',
+        forced ? 'One stop was opened a further ' + (forced/MM).toFixed(1) + 'mm: any closer and the two '
+               + 'passes crowd each other where they pass.' : '' ].filter(Boolean).join(' ')
+    : 'Nothing drawn here closes a void, so every profile is already one line. Loop a path back on '
+      + 'itself and the void it traps gets opened at the crossing.'));
+
+  const c = sect('Wall');
+  slider(c,'Nozzle',0.4,16,0.1, ()=>S.bead, v=>{S.bead=v; markAll();}, v=>v.toFixed(1)+'mm');
+  slider(c,'Bead lays',0.4,20,0.1, ()=>S.spread, v=>{S.spread=v; markAll();},
+    v=>BW().toFixed(1)+'mm \u00B7 '+lineArea(BW()).toFixed(2)+'mm\u00B2');
+  slider(c,'Layer',0.4,6,0.05, ()=>S.layer, v=>{S.layer=v;}, v=>v.toFixed(2)+'mm');
+  slider(c,'Overlap',0,2,0.05, ()=>S.lap, v=>{S.lap=v; markAll();}, v=>v.toFixed(2)+'mm');
+  c.appendChild(el('div','hint','Stroke ' + strokeMM().toFixed(1) + 'mm · two passes at ±'
+    + (passOff()/MM).toFixed(2) + 'mm · ' + passArea().toFixed(2) + 'mm² each · F' + printFeed()));
+
+  finishSection();
+
+  const d = sect('View');
+  slider(d,'Bands',0,8,1, ()=>S.shade, v=>{S.shade=v;}, v=>v ? String(v) : 'off');
+  slider(d,'Tone',0,1,0.02, ()=>S.tone, v=>{S.tone=v;}, v=>v.toFixed(2));
+  slider(d,'Ambient',0,0.6,0.02, ()=>S.ambient, v=>{S.ambient=v;}, v=>v.toFixed(2));
+  slider(d,'Seam',0,1,0.05, ()=>S.seam, v=>{S.seam=v;}, v=>v.toFixed(2));
+  slider(d,'Relief',0,1.6,0.05, ()=>S.relief, v=>{S.relief=v;}, v=>v.toFixed(2));
+  slider(d,'Roll',0,2.4,0.05, ()=>S.roll, v=>{S.roll=v;}, v=>v.toFixed(2)+'mm');
+  slider(d,'Crown',0,0.6,0.02, ()=>S.crown, v=>{S.crown=v;}, v=>v.toFixed(2)+'mm');
+  check(d,'Wall plane', ()=>S.wall, v=>{S.wall=v;});
+  check(d,'Crease lines', ()=>S.edges, v=>{S.edges=v;});
+  check(d,'Toolpath only', ()=>S.path, v=>{S.path=v;});
+  check(d,'Build volume', ()=>S.plate, v=>{S.plate=v;});
+  check(d,'Hold the view', ()=>S.hold, v=>{S.hold=v; if(!v){ S.az = 0; S.el = 0; } });
+  check(d,'Dark', ()=>S.invert, setInvert);
+
+  const e = sect('Export');
+  const g2 = el('div','grid2'); e.appendChild(g2);
+  button(g2,'GCODE', exportGcode);
+  button(g2,'SVG', exportSVG);
+  const g3 = el('div','grid2'); e.appendChild(g3);
+  button(g3,'PNG', exportPNG);
+  button(g3,'Fit', () => { fitView(); say('Fit'); });
+  e.appendChild(el('div','hint','One file a shelf. The drawing is the toolpath: it lies on the bed and the depth off the wall is the print height, climbing in one unbroken spiral.'));
+
+  const f = sect('Start');
+  const g5 = el('div','grid2'); f.appendChild(g5);
+  button(g5,'Clear', clearAll);
+  f.appendChild(el('div','hint','Place the shelf with the control points or the line tool. The drawing is the part.'));
+
+  const g = sect('Caption');
+  [['cap1',S.cap1],['cap2',S.cap2],['cap3',S.cap3]].forEach(([k,v]) => {
+    const i = document.createElement('input');
+    i.className='txt'; i.value=v; i.oninput = () => { S[k] = i.value; };
+    g.appendChild(i);
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   10 · SYNC + FRAME
+   ══════════════════════════════════════════════════════════════════ */
+function fitView(){
+  if(!S.ribs.length){ S.tx=0; S.ty=0; S.tz=5; S.scale=52; return; }
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,dm=0;
+  for(const o of S.ribs){
+    x0=Math.min(x0,o.inner[0]); x1=Math.max(x1,o.inner[2]);
+    y0=Math.min(y0,o.inner[1]); y1=Math.max(y1,o.inner[3]);
+    dm = Math.max(dm, o.depth*MM);
+  }
+  S.tx=(x0+x1)/2; S.ty=(y0+y1)/2; S.tz=dm/2;
+  S.scale = Math.max(10, Math.min(260, Math.max(x1-x0, (y1-y0)*1.25) + 6));
+}
+function sync(){
+  document.getElementById('st-n').textContent = S.ribs.length;
+  let over = 0;
+  for(const o of S.ribs){ const s = ribSize(o); if(s.w>BUILD || s.h>BUILD || s.d>BUILD) over++; }
+  document.getElementById('st-fit').textContent = over ? over + ' OVER ' + BUILD + 'mm' : '';
+  buildPanel();
+}
+let prev = performance.now(), fAcc = 0, fN = 0;
+const ease = (c,t,dt,tau) => c + (t-c)*(1 - Math.exp(-dt/tau));
+function frame(t){
+  const dt = Math.min(0.05, (t-prev)/1000) || 0.016;
+  prev = t;
+  fAcc += dt; fN++;
+  if(fAcc > 0.5){
+    document.getElementById('perf').textContent = Math.round(fN/fAcc) + ' fps / ' + S.ribs.length + ' shelves';
+    fAcc = 0; fN = 0;
+  }
+  resize();
+  /* Off axis the view follows the hand; let go and it takes its time
+     coming back to the elevation, which is where the drawing lives. */
+  const tau = (drag && drag.kind === 'tilt') ? 0.05 : 0.20;
+  A.az = ease(A.az, S.az, dt, tau);
+  A.el = ease(A.el, S.el, dt, tau);
+  A.scale = ease(A.scale, S.scale, dt, 0.07);
+  A.tx = ease(A.tx, S.tx, dt, 0.07);
+  A.ty = ease(A.ty, S.ty, dt, 0.07);
+  A.tz = ease(A.tz, S.tz, dt, 0.07);
+  A.pitch = ease(A.pitch, S.layer*MM, dt, 0.09);
+  const off = Math.hypot(A.az, A.el) > 0.012;
+  document.getElementById('st-view').textContent = off ? 'OFF AXIS' : 'ELEVATION';
+  try{ draw(); overlay(); rulers(); }
+  catch(err){ if(!frame.cried){ frame.cried = true; console.error(err); say('Something went wrong drawing that frame'); } }
+  requestAnimationFrame(frame);
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   11 · KEYBOARD
+   ══════════════════════════════════════════════════════════════════ */
+const KEYMAP = { v:'select', c:'curve', l:'line', r:'tilt', h:'hand', z:'zoom' };
+// keys a focused range / checkbox / button is entitled to keep for itself
+const WIDGET_KEYS = new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',
+                             'Home','End','PageUp','PageDown','Enter',' ','Spacebar']);
+addEventListener('keydown', e => {
+  const t    = e.target || document.body;
+  const tag  = (t.tagName||'').toLowerCase();
+  const type = (t.type||'').toLowerCase();
+  // a slider, a tickbox or a button holds focus after you click it - only a text
+  // field has any claim on a letter key, so only a text field stops a shortcut
+  const widget = tag === 'button' ||
+                 (tag === 'input' && (type === 'range' || type === 'checkbox' || type === 'radio'));
+  if(t.isContentEditable || tag === 'textarea' || (tag === 'input' && !widget)) return;
+  if(widget && WIDGET_KEYS.has(e.key)) return;
+  if(e.code === 'Space'){ spaceDown = true; viewEl.style.cursor = 'grab'; e.preventDefault(); return; }
+  if(e.metaKey || e.ctrlKey){
+    const k = e.key.toLowerCase();
+    if(k === 'z'){ e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    else if(k === 'd'){ e.preventDefault(); duplicateSel(); }
+    else if(k === 'a'){ e.preventDefault(); S.sel = new Set(S.ribs.map(o=>o.id)); sync(); }
+    return;
+  }
+  if(e.key === 'Enter'){ if(poly){ e.preventDefault(); polyFinish(); } return; }
+  if(e.key === 'Escape'){ if(poly){ poly = null; sync(); } else { S.sel.clear(); sync(); } return; }
+  if(e.key === 'Delete' || e.key === 'Backspace'){
+    e.preventDefault();
+    if(poly && poly.pts.length > 1){ poly.pts.pop(); return; }
+    deleteSel(); return;
+  }
+  const k = e.key.toLowerCase();
+  if(KEYMAP[k]){ setTool(KEYMAP[k]); return; }
+  if(k === 'f'){ fitView(); say('Fit'); return; }
+});
+addEventListener('keyup', e => {
+  if(e.code === 'Space'){ spaceDown = false; viewEl.style.cursor = CURSOR[S.tool] || 'crosshair'; }
+});
+addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('button, input[type=checkbox]');
+  if(b) b.blur();            // so Space and Enter go back to the drawing, not to the last thing clicked
+});
+document.getElementById('drawer').onclick = () => panel.classList.toggle('open');
+
+/* ══════════════════════════════════════════════════════════════════
+   12 · BOOT
+   ══════════════════════════════════════════════════════════════════ */
+resize();
+document.documentElement.setAttribute('data-theme','light');
+setTool('curve');
+fitView();
+A.scale = S.scale; A.tx = S.tx; A.ty = S.ty; A.tz = S.tz; A.pitch = S.layer*MM;
+snap(); sync(); buildOpts();
+
+
+requestAnimationFrame(frame);
+
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Malleable</title>
+<meta name="description" content="Browser tools that draw a toolpath and hand back the object.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/logo-malleable.png">
+<style>
+/* ──────────────────────────────────────────────────────────────────────
+   A black field, a list, and the toolpath that makes the thing the list
+   is naming. Four tokens carry every tone, so Invert is one attribute on
+   :root and nothing else in the sheet needs to know.
+   ────────────────────────────────────────────────────────────────── */
+:root{
+  --bg:#000000;
+  --ink:#f5f5f7;
+  --sub:#6e6e73;
+  --rule:#2a2a2a;
+  --wash:#0d0d0d;
+  --font:'Helvetica Neue',Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+:root[data-theme="light"]{
+  --bg:#ffffff;
+  --ink:#0a0a0a;
+  --sub:#8a8a8f;
+  --rule:#e4e4e6;
+  --wash:#f7f7f8;
+  color-scheme:light;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{height:100%}
+body{
+  min-height:100%;
+  background:var(--bg);
+  color:var(--ink);
+  font:15px/1.6 var(--font);
+  -webkit-font-smoothing:antialiased;
+  display:flex;flex-direction:column;
+}
+
+.mark{
+  position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:10;
+  display:inline-flex;flex-direction:column;align-items:center;gap:9px;
+  color:var(--ink);text-decoration:none;
+}
+.mark svg{display:block;overflow:visible}
+.mark span{
+  font-size:12px;letter-spacing:.17em;text-transform:uppercase;
+  opacity:.62;transition:opacity .2s ease;
+}
+.mark:hover span{opacity:1}
+
+.invert{
+  position:fixed;top:30px;right:34px;z-index:10;
+  width:26px;height:26px;border-radius:50%;
+  border:1px solid var(--rule);background:transparent;
+  cursor:pointer;padding:0;overflow:hidden;
+  transition:border-color .2s ease,transform .25s ease;
+}
+.invert::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg,var(--ink) 0 50%,transparent 50% 100%);
+}
+.invert:hover{border-color:var(--sub);transform:rotate(180deg)}
+
+main{
+  flex:1;width:100%;max-width:860px;margin:0 auto;
+  padding:120px 32px 48px;
+  display:flex;flex-direction:column;justify-content:center;
+}
+
+/* the space a toolpath rises into */
+.stage{height:320px;position:relative;margin-bottom:44px;pointer-events:none}
+.stage canvas{
+  position:absolute;inset:0;width:100%;height:100%;
+  opacity:0;transition:opacity .26s ease;
+}
+.stage.on canvas{opacity:1}
+
+.label{
+  font-size:11px;text-transform:uppercase;letter-spacing:.12em;
+  color:var(--sub);margin-bottom:14px;
+}
+.list{display:flex;flex-direction:column;border-top:1px solid var(--rule)}
+.item{
+  display:flex;justify-content:space-between;align-items:center;gap:24px;
+  padding:22px 0;border-bottom:1px solid var(--rule);
+  text-decoration:none;color:var(--ink);
+  transition:background .15s ease,padding-left .15s ease;
+}
+.item:hover,.item:focus-visible{background:var(--wash);padding-left:8px;outline:none}
+.item:focus-visible{box-shadow:inset 2px 0 0 var(--ink)}
+.item-title{font-size:16px;font-weight:400}
+.item-sub{font-size:13px;color:var(--sub);margin-top:3px}
+.item-arrow{font-size:18px;color:var(--sub);flex:none;transition:transform .15s ease}
+.item:hover .item-arrow{transform:translate(2px,-2px)}
+
+footer{
+  max-width:860px;width:100%;margin:0 auto;padding:0 32px 36px;
+  font-size:12px;color:var(--sub);
+}
+footer a{color:var(--sub)}
+footer a:hover{color:var(--ink)}
+
+@media (max-width:640px){
+  .mark{top:22px}
+  .invert{top:22px;right:20px}
+  main{padding:96px 20px 40px}
+  .stage{height:220px;margin-bottom:30px}
+  .item{padding:18px 0}
+  .item-title{font-size:15px}
+  .item-sub{font-size:12px}
+  footer{padding:0 20px 28px}
+}
+@media (prefers-reduced-motion:reduce){
+  .invert,.item,.item-arrow,.stage canvas{transition:none}
+}
+</style>
+</head>
+<body>
+
+<a class="mark" href="/" aria-label="Malleable">
+  <svg viewBox="638 616 724 844" width="17" height="20" fill="none" aria-hidden="true">
+    <path d="M 700 1460 L 700 778 A 100 100 0 0 1 900 778 L 900 1298
+             A 100 100 0 0 0 1100 1298 L 1100 778 A 100 100 0 0 1 1300 778 L 1300 1460"
+          stroke="currentColor" stroke-width="124"/>
+  </svg>
+  <span>Malleable</span>
+</a>
+
+<button class="invert" id="invert" type="button" aria-label="Invert" title="Invert"></button>
+
+<main>
+  <div class="stage" id="stage" aria-hidden="true"><canvas id="cv"></canvas></div>
+
+  <p class="label">Tools</p>
+  <div class="list" id="list">
+
+    <a class="item" href="/cl1/" data-shape="cl1">
+      <div>
+        <div class="item-title">CL1 — Coil Pots</div>
+        <div class="item-sub">Three standard vases, 9.0 between centres, each pressing its neighbours — a stamp, a clearance and a fillet</div>
+      </div>
+      <span class="item-arrow" aria-hidden="true">↗</span>
+    </a>
+
+    <a class="item" href="/pl1/" data-shape="pl1">
+      <div>
+        <div class="item-title">PL1 — Planter</div>
+        <div class="item-sub">420 × 200 × 160, one 8 mm bead a wall, 7° off plumb — only the ends draw in</div>
+      </div>
+      <span class="item-arrow" aria-hidden="true">↗</span>
+    </a>
+
+    <a class="item" href="/ct1/" data-shape="ct1">
+      <div>
+        <div class="item-title">CT1 — Coffee Table</div>
+        <div class="item-sub">Four tubes off the design file — two deck pills, two legs with a return at each level</div>
+      </div>
+      <span class="item-arrow" aria-hidden="true">↗</span>
+    </a>
+
+    <a class="item" href="/s1/" data-shape="s1">
+      <div>
+        <div class="item-title">S1 — Ribbon Shelves</div>
+        <div class="item-sub">A path drawn on the wall, climbing off it in one unbroken spiral</div>
+      </div>
+      <span class="item-arrow" aria-hidden="true">↗</span>
+    </a>
+
+    <a class="item" href="/im1/" data-shape="im1">
+      <div>
+        <div class="item-title">IM1 — Import</div>
+        <div class="item-sub">Drop an FBX on the plate and slice what lands</div>
+      </div>
+      <span class="item-arrow" aria-hidden="true">↗</span>
+    </a>
+
+  </div>
+</main>
+
+<footer>Malleable — <a href="https://noahtaylor.co/">Noah Taylor</a></footer>
+
+<script>
+"use strict";
+(() => {
+
+/* ══════════════════════════════════════════════════════════════════════
+   1 · THEME
+   ══════════════════════════════════════════════════════════════════ */
+const root = document.documentElement;
+try {
+  if (localStorage.getItem('malleable.theme') === 'light') root.dataset.theme = 'light';
+} catch (e) { /* blocked storage — stay on the black field */ }
+
+document.getElementById('invert').addEventListener('click', () => {
+  const light = root.dataset.theme === 'light';
+  if (light) delete root.dataset.theme; else root.dataset.theme = 'light';
+  try { localStorage.setItem('malleable.theme', light ? 'dark' : 'light'); } catch (e) {}
+});
+
+/* ══════════════════════════════════════════════════════════════════════
+   2 · TOOLPATHS
+   Every preview is a bead, not a wireframe: one continuous path that
+   climbs while it goes round, the way each of these actually prints.
+   A builder returns polylines in object space; the result is centred and
+   scaled once, and the renderer only ever turns it.
+   ══════════════════════════════════════════════════════════════════ */
+const TAU = Math.PI * 2;
+
+/* u runs round one layer, t climbs the whole part. */
+function spiral(pointAt, layers, per) {
+  const pts = [], N = layers * per;
+  for (let i = 0; i <= N; i++) pts.push(pointAt((i % per) / per, i / N));
+  return pts;
+}
+
+/* Two caps and the straights between them — the obround every one of
+   these parts is a section of. */
+function stadium(L, R, n, map) {
+  const out = [], m = Math.max(8, n >> 1);
+  for (let i = 0; i <= m; i++) { const t = -Math.PI / 2 + Math.PI * i / m; out.push(map( L + R * Math.cos(t), R * Math.sin(t))); }
+  for (let i = 0; i <= m; i++) { const t =  Math.PI / 2 + Math.PI * i / m; out.push(map(-L + R * Math.cos(t), R * Math.sin(t))); }
+  out.push(out[0].slice());
+  return out;
+}
+const atU = (ring, u) => ring[Math.min(ring.length - 1, Math.floor(u * (ring.length - 1)))];
+
+/* CT1's two sections, tessellated out of tools/specs/ct1.json — the
+   curves the extractor pulled from 'table ref.3dm', in metres:
+     deck  a 352 x 26 pill, swept 430 along the table's length
+     leg   a 380-tall loop 54 over, with a return at each level,
+           swept 340 through the table's depth
+   The leg's returns are the ribs that reach into the decks, which is
+   what puts the two deck levels 155.878 apart. */
+const CT1_DECK = [[0.013,0.026],[0.008983,0.02536],[0.005359,0.02352],[0.002483,0.02064],[0.0006363,0.01702],[0,0.013],[0.0006363,0.008983],[0.002483,0.005359],[0.005359,0.002483],[0.008983,0.0006363],[0.013,0],[0.02717,0],[0.04135,0],[0.05552,0],[0.0697,0],[0.08387,0],[0.09804,0],[0.1122,0],[0.1264,0],[0.1406,0],[0.1547,0],[0.1689,0],[0.1831,0],[0.1973,0],[0.2114,0],[0.2256,0],[0.2398,0],[0.254,0],[0.2681,0],[0.2823,0],[0.2965,0],[0.3107,0],[0.3248,0],[0.339,0],[0.343,0.0006363],[0.3466,0.002483],[0.3495,0.005359],[0.3514,0.008983],[0.352,0.013],[0.3514,0.01702],[0.3495,0.02064],[0.3466,0.02352],[0.343,0.02536],[0.339,0.026],[0.3248,0.026],[0.3107,0.026],[0.2965,0.026],[0.2823,0.026],[0.2681,0.026],[0.254,0.026],[0.2398,0.026],[0.2256,0.026],[0.2114,0.026],[0.1973,0.026],[0.1831,0.026],[0.1689,0.026],[0.1547,0.026],[0.1406,0.026],[0.1264,0.026],[0.1122,0.026],[0.09804,0.026],[0.08387,0.026],[0.0697,0.026],[0.05552,0.026],[0.04135,0.026],[0.02717,0.026],[0.013,0.026]];
+const CT1_LEG = [[0.008,0.3481],[0.008145,0.3493],[0.008529,0.3504],[0.009137,0.3514],[0.01002,0.3525],[0.01104,0.3534],[0.01217,0.3542],[0.01492,0.3556],[0.01786,0.3566],[0.021,0.3572],[0.0242,0.3574],[0.03825,0.3582],[0.0523,0.3589],[0.05279,0.3589],[0.05325,0.3592],[0.05365,0.3595],[0.05394,0.3599],[0.05413,0.3603],[0.0542,0.3609],[0.0542,0.363],[0.05413,0.3635],[0.05394,0.364],[0.05365,0.3644],[0.05325,0.3647],[0.05279,0.365],[0.0523,0.365],[0.03825,0.3657],[0.0242,0.3664],[0.02106,0.3667],[0.01797,0.3674],[0.01499,0.3684],[0.01258,0.3696],[0.01042,0.3713],[0.009577,0.3721],[0.00888,0.3731],[0.008345,0.3742],[0.008156,0.3748],[0.008041,0.3755],[0.008,0.3761],[0.007804,0.3773],[0.007236,0.3784],[0.006351,0.3793],[0.005236,0.3799],[0.004,0.3801],[0.002764,0.3799],[0.001649,0.3793],[0.0007639,0.3784],[0.0001958,0.3773],[0,0.3761],[0,0.3618],[0,0.3475],[0,0.3332],[0,0.3188],[0,0.3045],[0,0.2902],[0,0.2759],[0,0.2616],[0,0.2473],[0,0.233],[0,0.2187],[0,0.2044],[0,0.19],[0,0.1757],[0,0.1614],[0,0.1471],[0,0.1328],[0,0.1185],[0,0.1042],[0,0.08987],[0,0.07555],[0,0.06124],[0,0.04693],[0,0.03262],[0,0.01831],[0,0.004],[0.0001958,0.002764],[0.0007639,0.001649],[0.001649,0.0007639],[0.002764,0.0001958],[0.004,0],[0.005236,0.0001958],[0.006351,0.0007639],[0.007236,0.001649],[0.007804,0.002764],[0.008,0.004],[0.008,0.01838],[0.008,0.03277],[0.008,0.04715],[0.008,0.06154],[0.008,0.07592],[0.008,0.09031],[0.008,0.1047],[0.008,0.1191],[0.008,0.1335],[0.008,0.1478],[0.008,0.1622],[0.008,0.1766],[0.008,0.191],[0.008224,0.1928],[0.008837,0.1945],[0.009809,0.196],[0.0113,0.1975],[0.01306,0.1988],[0.01501,0.1997],[0.01702,0.2002],[0.01909,0.2005],[0.03314,0.2012],[0.04719,0.2019],[0.04769,0.202],[0.04815,0.2022],[0.04854,0.2025],[0.04884,0.2029],[0.04903,0.2034],[0.04909,0.2039],[0.04909,0.2061],[0.04903,0.2066],[0.04884,0.207],[0.04854,0.2074],[0.04815,0.2078],[0.04769,0.208],[0.04719,0.2081],[0.03314,0.2088],[0.01909,0.2095],[0.01636,0.2099],[0.01378,0.2108],[0.01145,0.2123],[0.01014,0.2136],[0.009097,0.2151],[0.008357,0.2167],[0.008091,0.2178],[0.008,0.219],[0.008,0.2333],[0.008,0.2477],[0.008,0.262],[0.008,0.2764],[0.008,0.2907],[0.008,0.3051],[0.008,0.3194],[0.008,0.3337],[0.008,0.3481]];
+
+const SHAPES = {
+
+  /* Two pots whose walls run into one another. The boolean is done in the
+     field, so the bead never sees two objects — it goes round the union
+     once per layer and climbs, which is the whole trick of the tool. */
+  cl1() {
+    /* CL1's own 'vases' preset: three of the standard 12-wide vases set
+       9.0 between centres, so each presses its neighbours and the three
+       share one foot — a stamp, a clearance and a fillet, which is the
+       tool in one glance. A pressed pot is not unioned with its stamp,
+       it is bitten by it, and with air rights on a stamp keeps cutting
+       above its own rim at its widest. */
+    const TT = 0.12, BT = 0.42, BELLY = 0.62, TOL = 0.25, SOFT = 1.3;
+    const SCALE = 1 / 26;
+    const r = 5.2;
+    const POTS = [
+      { x:  0,          z: -r,       R: 6, h: 12,   seq: 3 },
+      { x:  r * 0.866,  z:  r * 0.5, R: 6, h: 9,    seq: 1 },
+      { x: -r * 0.866,  z:  r * 0.5, R: 6, h: 10.5, seq: 2 }
+    ];
+
+    const potR = (t, R) => {
+      if (t < BELLY) { const u = 1 - t / BELLY; return R * (1 - BT * u * u); }
+      const u = (t - BELLY) / (1 - BELLY);
+      return R * (1 - TT * u * u);
+    };
+    const smax = (a, b, k) => {
+      const h = Math.max(k - Math.abs(a - b), 0) / k;
+      return Math.max(a, b) + h * h * k * 0.25;
+    };
+    /* air rights: past its belly a stamp carries its widest straight up */
+    const stampR = (f, y) => {
+      const t = Math.min(1, y / f.h);
+      return t >= BELLY ? f.R : potR(t, f.R);
+    };
+    /* a pot's own wall at a height, with every older stamp taken out of it */
+    const wall = (o, x, z, y) => {
+      let d = Math.hypot(x - o.x, z - o.z) - potR(Math.min(1, y / o.h), o.R);
+      for (const f of POTS) {
+        if (f === o || f.seq >= o.seq) continue;
+        d = smax(d, -(Math.hypot(x - f.x, z - f.z) - (stampR(f, y) + TOL)), SOFT);
+      }
+      return d;
+    };
+    /* settle the rim onto that wall — the same few steps give the fillet */
+    const settle = (o, x, z, y) => {
+      for (let i = 0; i < 5; i++) {
+        const d = wall(o, x, z, y);
+        if (Math.abs(d) < 3e-3) break;
+        const e = 0.02;
+        const gx = (wall(o, x + e, z, y) - wall(o, x - e, z, y)) / (2 * e);
+        const gz = (wall(o, x, z + e, y) - wall(o, x, z - e, y)) / (2 * e);
+        const m = Math.hypot(gx, gz) || 1;
+        x -= gx / m * d; z -= gz / m * d;
+      }
+      return [x, z];
+    };
+
+    const out = [];
+    for (const o of POTS) {
+      const path = spiral((u, t) => {
+        const y = o.h * t, a = u * TAU, R = potR(t, o.R);
+        const q = settle(o, o.x + R * Math.cos(a), o.z + R * Math.sin(a), y);
+        return [q[0] * SCALE, y * SCALE, q[1] * SCALE];
+      }, Math.round(o.h * 3.0), 92);
+      out.push(path);
+    }
+    return out;
+  },
+
+  /* One wall, drawing in at a fixed draft. The relief is not cut out
+     afterwards — the path itself steps inward where the stroke goes. */
+  pl1() {
+    /* PL1 opens on the figures the drawing carries: 420 x 200 x 160 mm,
+       one 8 mm bead for the wall, 4 mm a layer, 7 degrees off plumb and
+       it stays there. Only the two ends draw in — the straight run
+       between them never changes — and nothing has been drawn on it
+       yet, so the wall is plain. */
+    const L = 420, W = 200, H = 160, LAYER = 4, DRAFT = 7;
+    const SLOPE = -Math.tan(DRAFT * Math.PI / 180);
+    const A = (L - W) / 2, R0 = W / 2, K = 1 / L;
+    return [spiral((u, t) => {
+      const z = H * t, r = R0 + z * SLOPE;
+      const th = u < 0.5 ? -Math.PI / 2 + TAU * u : Math.PI / 2 + TAU * (u - 0.5);
+      return [((u < 0.5 ? A : -A) + r * Math.cos(th)) * K, z * K, r * Math.sin(th) * K];
+    }, Math.round(H / LAYER), 120)];
+  },
+
+  ct1() {
+    const LEGC = 0.204283, DEPTH = 0.340, LEN = 0.430;
+    const LEVELS = [0.3619, 0.2060];        /* the two returns, 155.878 apart */
+    const out = [];
+
+    /* decks: the pill run end to end, one level per deck */
+    for (const y0 of LEVELS) {
+      out.push(spiral((u, t) => {
+        const q = atU(CT1_DECK, u);
+        return [-LEN / 2 + LEN * t, y0 + q[1] - 0.013, q[0] - 0.176];
+      }, 43, CT1_DECK.length - 1));
+    }
+    /* legs: the tall loop swept through the depth, returns facing in */
+    for (const side of [-1, 1]) {
+      out.push(spiral((u, t) => {
+        const q = atU(CT1_LEG, u);
+        return [side * (LEGC - q[0]), q[1], -DEPTH / 2 + DEPTH * t];
+      }, 26, CT1_LEG.length - 1));
+    }
+    return out;
+  },
+
+  /* The squiggle is the layer. It lies on the bed and climbs in one
+     unbroken spiral, and the climb is what becomes depth off the wall. */
+  s1() {
+    const N = 190, D = 0.44, TH = 0.055;
+    const path = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, x = -0.96 + 1.92 * t;
+      path.push([x, 0.40 * Math.tanh(2.4 * Math.sin(t * TAU * 1.4 - 1.1))]);
+    }
+    /* one layer = out along one face of the bead and back along the other */
+    const loop = u => {
+      if (u < 0.5) { const p = path[Math.floor(u * 2 * N)]; return [p[0], p[1] + TH / 2]; }
+      const p = path[N - Math.floor((u - 0.5) * 2 * N)];
+      return [p[0], p[1] - TH / 2];
+    };
+    return [spiral((u, t) => {
+      const p = loop(u);
+      return [p[0], p[1], D * t];
+    }, 22, 240)];
+  },
+
+  /* What the importer hands over: the mesh resolved into the one path
+     the printer can actually follow. */
+  im1() {
+    const n = 5.0, pw = (c, e) => Math.sign(c) * Math.pow(Math.abs(c), e);
+    return [spiral((u, t) => {
+      const a = u * TAU;
+      const k = 0.42 + 0.08 * Math.sin(Math.PI * (0.08 + 0.80 * t)) - 0.13 * t;
+      return [k * 1.18 * pw(Math.cos(a), 2 / n), -0.54 + 1.08 * t, k * pw(Math.sin(a), 2 / n)];
+    }, 50, 96)];
+  }
+};
+
+/* Centre on the origin and scale into one box, so no row's object jumps
+   bigger than its neighbour's. */
+function normalise(polys) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of polys) for (const v of p) for (let k = 0; k < 3; k++) {
+    if (v[k] < lo[k]) lo[k] = v[k];
+    if (v[k] > hi[k]) hi[k] = v[k];
+  }
+  const c = [0, 1, 2].map(k => (lo[k] + hi[k]) / 2);
+  const span = Math.max(hi[0] - lo[0], (hi[1] - lo[1]) * 1.5, hi[2] - lo[2]) || 1;
+  const s = 1.72 / span;
+  return polys.map(p => p.map(v => [(v[0] - c[0]) * s, (v[1] - c[1]) * s, (v[2] - c[2]) * s]));
+}
+
+const CACHE = {};
+const shapeFor = key => (CACHE[key] || (CACHE[key] = normalise(SHAPES[key]())));
+
+/* ══════════════════════════════════════════════════════════════════════
+   3 · RENDERER
+   Orthographic enough to read as a drawing, with just enough perspective
+   to tell front from back. A path is stroked in short runs so the bead
+   can darken as it goes round the back; that is the whole of the shading.
+   ══════════════════════════════════════════════════════════════════ */
+const stage = document.getElementById('stage');
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const RUN = 16;
+
+let W = 0, H = 0;
+function resize() {
+  const r = stage.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.max(1, Math.round(r.width));
+  H = Math.max(1, Math.round(r.height));
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize);
+
+let current = null, angle = 0.7, last = 0, running = false;
+const px = [], py = [], pz = [];
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  if (!current) return;
+
+  const polys = shapeFor(current);
+  const scale = Math.min(W * 0.62, H) * 0.56;
+  const cx = W / 2, cy = H / 2;
+  const tilt = -0.24, ct = Math.cos(tilt), st = Math.sin(tilt);
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const DIST = 4.6;
+
+  ctx.lineWidth = 1;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = getComputedStyle(root).getPropertyValue('--ink').trim() || '#f5f5f7';
+
+  for (const poly of polys) {
+    const n = poly.length;
+    for (let i = 0; i < n; i++) {
+      const v = poly[i];
+      const x  =  v[0] * ca + v[2] * sa;
+      const zr = -v[0] * sa + v[2] * ca;
+      const y  =  v[1] * ct - zr * st;
+      const z  =  v[1] * st + zr * ct;
+      const s  = DIST / (DIST + z);
+      px[i] = cx + x * s * scale;
+      py[i] = cy - y * s * scale;
+      pz[i] = z;
+    }
+    for (let i = 0; i < n - 1; i += RUN) {
+      const end = Math.min(n - 1, i + RUN);
+      let zs = 0;
+      for (let j = i; j <= end; j++) zs += pz[j];
+      const d = zs / (end - i + 1);
+      ctx.globalAlpha = 0.26 + 0.74 * (1 - Math.min(1, Math.max(0, (d + 0.9) / 1.8)));
+      ctx.beginPath();
+      ctx.moveTo(px[i], py[i]);
+      for (let j = i + 1; j <= end; j++) ctx.lineTo(px[j], py[j]);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function frame(now) {
+  if (!running) return;
+  const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+  last = now;
+  if (!still) angle += dt * 0.38;
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function show(key) {
+  if (current === key) return;
+  current = key;
+  stage.classList.add('on');
+  if (!running) { running = true; last = 0; requestAnimationFrame(frame); }
+  else draw();
+}
+function hide() {
+  current = null;
+  stage.classList.remove('on');
+  running = false;
+  setTimeout(() => { if (!current) ctx.clearRect(0, 0, W, H); }, 280);
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   4 · WIRING
+   ══════════════════════════════════════════════════════════════════ */
+resize();
+
+const items = [...document.querySelectorAll('.item')];
+
+if (matchMedia('(hover: none)').matches) {
+  /* nothing to hover with — let them take turns instead */
+  let i = 0;
+  show(items[0].dataset.shape);
+  setInterval(() => { i = (i + 1) % items.length; show(items[i].dataset.shape); }, 4200);
+} else {
+  for (const el of items) {
+    el.addEventListener('pointerenter', () => show(el.dataset.shape));
+    el.addEventListener('focus', () => show(el.dataset.shape));
+    el.addEventListener('blur', hide);
+  }
+  document.getElementById('list').addEventListener('pointerleave', hide);
+}
+
+/* Build the ray-marched one while the page is idle, so the first hover
+   is not the frame that pays for it. */
+const warm = () => shapeFor('cl1');
+('requestIdleCallback' in window) ? requestIdleCallback(warm) : setTimeout(warm, 600);
+
+})();
+</script>
+</body>
+</html>

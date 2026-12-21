@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="518 556 964 964" width="964" height="964">
+  <title>Malleable</title>
+  <rect x="518" y="556" width="964" height="964" fill="#ffffff"/>
+  <path d="M 700 1460
+           L 700 778
+           A 100 100 0 0 1 900 778
+           L 900 1298
+           A 100 100 0 0 0 1100 1298
+           L 1100 778
+           A 100 100 0 0 1 1300 778
+           L 1300 1460"
+        fill="none" stroke="#000000" stroke-width="124" stroke-linecap="butt"/>
+</svg>
