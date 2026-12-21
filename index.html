@@ -43,7 +43,10 @@ body{
 
 .mark{
   position:fixed;top:18px;left:48px;z-index:10;
-  display:inline-flex;align-items:center;gap:10px;
+  /* baseline, not center: the path's feet end on butt caps at y=1460, which is
+     exactly the viewBox's bottom edge, so the svg's synthesized baseline is the
+     foot of the M — the word sits on the same line the glyph stands on. */
+  display:inline-flex;align-items:baseline;gap:10px;
   color:var(--ink);text-decoration:none;
 }
 .mark svg{display:block;overflow:visible}
