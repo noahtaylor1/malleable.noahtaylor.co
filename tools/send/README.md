@@ -45,8 +45,9 @@ Cancel, emergency stop, delete, and starting a print all ask first.
 
 ## What this touches on the printer's computer
 
-Nothing in Klipper, and nothing that can brick anything. Worth knowing
-before you install it on a machine that already works:
+**Nothing.** The relay runs on the shop computer, so the Ginger's Pi
+gets no Node, no service and no config change. This section is here so
+that stays true, and so the reasoning survives whoever reads it next:
 
 **It does not touch the printer's configuration.** `printer.cfg` is not
 read or written. Moonraker's config is not changed. Nothing is
@@ -92,22 +93,100 @@ realistic way to spoil a day than anything the install does.
 
 ---
 
-## Running it
+## Setting it up on the shop computer
 
-**Node 22 or newer**, on any box that can see the printer. Node 20 will
-not do: the relay uses Node's built-in WebSocket client, which arrived
-in 22. It checks on startup and says so rather than failing later.
+The relay lives on the always-on shop machine, not on the printer. The
+Ginger's Pi is never touched: no Node on it, no service, no config
+change. The relay reaches Moonraker across the network like any other
+client.
 
-It does **not** have to be the printer's own computer. Anything on the
-shop network that can reach Moonraker works — a laptop, a spare Pi, a
-NAS. Running it somewhere else is the way to add this without touching
-a machine that is already working.
+It needs **Node 22 or newer**. Node 20 will not do — the relay uses
+Node's built-in WebSocket client, which arrived in 22 — and it checks on
+startup and says so rather than failing later. `node --version`.
+
+### 1 · Give the printer a fixed address
+
+Do this first; it is the step most likely to bite later. Either set a
+static IP on the Ginger, or reserve its address in the shop router's
+DHCP (by the printer's MAC). Then the relay can be pointed at something
+that will not move.
+
+`ginger.local` works only where mDNS does, which is unreliable across
+machines and silently stops working when something on the network
+changes. A fixed IP never does. Check what answers:
 
 ```sh
-cp send.config.example.json send.config.json
-# edit it: at minimum "moonraker" and "token"
+curl http://192.168.1.50:7125/printer/info
+```
+
+That should return JSON with Klipper's version. If it does, the relay
+will work; if it does not, no amount of configuring this will help.
+
+### 2 · Put the relay on the machine
+
+```sh
+sudo mkdir -p /opt/malleable-send
+sudo cp -r server.mjs ui send.config.example.json /opt/malleable-send/
+cd /opt/malleable-send
+sudo cp send.config.example.json send.config.json
+```
+
+Edit `send.config.json`: set `moonraker` to the address from step 1, and
+`token` to something long. Generate one with:
+
+```sh
+node -e "console.log(require('crypto').randomBytes(18).toString('base64url'))"
+```
+
+### 3 · Run it by hand once
+
+```sh
 node server.mjs
 ```
+
+It prints the address to open. Check the page from another machine on
+the shop network before making it permanent — temperatures should be
+live and the terminal should answer `M105`. Ctrl-C when satisfied;
+nothing has been installed yet.
+
+### 4 · Make it start itself
+
+**Linux** — `malleable-send.service`. Edit `User`, `WorkingDirectory`,
+`SEND_TOKEN` and `SEND_MOONRAKER` in it, then:
+
+```sh
+sudo cp malleable-send.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now malleable-send
+journalctl -u malleable-send -f
+```
+
+**macOS** — `com.malleable.send.plist`, as a LaunchDaemon so it runs at
+boot with nobody logged in:
+
+```sh
+sudo cp com.malleable.send.plist /Library/LaunchDaemons/
+sudo chown root:wheel /Library/LaunchDaemons/com.malleable.send.plist
+sudo launchctl load -w /Library/LaunchDaemons/com.malleable.send.plist
+```
+
+**Windows** — easiest is [NSSM](https://nssm.cc): `nssm install
+MalleableSend "C:\Program Files\nodejs\node.exe"
+"C:\malleable-send\server.mjs"`, then set the environment variables on
+the Environment tab and start the service. Task Scheduler with
+*At startup* and *Run whether user is logged on or not* also works.
+
+Either way it restarts on failure and comes up at boot. If the printer
+is off, the relay says so on the page and connects by itself within
+seconds of it coming up — no restart needed, and nothing to do in the
+morning but open the page.
+
+### Running it from somewhere else instead
+
+Nothing ties it to the shop computer. Any machine that can reach
+Moonraker will do — a laptop, a spare Pi — which is also the way to try
+it without installing anything anywhere. The only cost is that the
+relay is down whenever that machine is.
 
 A token is required; the relay will not start without one, because the
 page it serves can move a machine. It prints a fresh one if you have
@@ -119,8 +198,10 @@ node -e "console.log(require('crypto').randomBytes(18).toString('base64url'))"
 
 Then open `http://<that-box>:7766` on the shop network and sign in.
 
-Every setting can come from the environment instead of the file, which
-is easier under systemd:
+### Every setting
+
+Any of these can come from the environment instead of the config file,
+which is what the service definitions do:
 
 | | |
 |---|---|
@@ -135,22 +216,6 @@ is easier under systemd:
 | `SEND_TRUST_PROXY` | `true` behind a tunnel, so logs show the real caller |
 | `SEND_TRUST_LAN` | `true` skips the token on the local network. Off by default |
 
-### As a service
-
-`malleable-send.service` is a systemd unit. Edit the user, the path and
-the token, then:
-
-```sh
-sudo cp malleable-send.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now malleable-send
-journalctl -u malleable-send -f
-```
-
-It restarts on failure and waits for Moonraker at boot. If the printer
-is off when it starts, it says so on the page and connects by itself
-within a few seconds of the printer coming up — no restart needed.
-
 ---
 
 ## From anywhere in the world
@@ -161,7 +226,7 @@ The DNS for `noahtaylor.co` is already at Cloudflare, so this is the
 short path, and **nothing is opened on the shop router** — the tunnel
 dials out.
 
-On the box running the relay:
+On the shop computer, beside the relay:
 
 ```sh
 # install cloudflared (see Cloudflare's docs for your OS), then
@@ -174,7 +239,7 @@ cloudflared tunnel route dns ginger print.noahtaylor.co
 
 ```yaml
 tunnel: ginger
-credentials-file: /home/pi/.cloudflared/<tunnel-id>.json
+credentials-file: /root/.cloudflared/<tunnel-id>.json
 ingress:
   - hostname: print.noahtaylor.co
     service: http://localhost:7766
@@ -185,8 +250,16 @@ ingress:
 sudo cloudflared service install
 ```
 
-Then set `SEND_TRUST_PROXY=true` on the relay and the page is at
-`https://print.noahtaylor.co`, with a real certificate, from anywhere.
+Then uncomment `SEND_TRUST_PROXY=true` in the service definition and
+restart the relay. The page is at `https://print.noahtaylor.co`, with a
+real certificate, from anywhere — and because both the relay and the
+tunnel sit on an always-on machine, it is there whether or not anyone
+is in the shop.
+
+Two machines now have to be up for a print to be startable remotely:
+the shop computer and the printer. The shop computer being always-on is
+what makes that reasonable; if it reboots, systemd (or launchd, or
+NSSM) brings the relay back without anyone touching it.
 
 Two things worth doing while you are in Cloudflare:
 

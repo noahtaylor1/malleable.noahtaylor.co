@@ -1,6 +1,6 @@
 {
   "machine": "Ginger G1",
-  "moonraker": "ginger.local:7125",
+  "moonraker": "192.168.1.50:7125",
   "moonraker_key": "",
 
   "host": "0.0.0.0",
