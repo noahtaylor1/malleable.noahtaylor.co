@@ -23,10 +23,10 @@ own `vases` preset, PL1 opens on 420 × 200 × 160 at 7°.
 
 GitHub Pages, free, no account changes needed.
 
-1. New **public** repo on GitHub — `malleable`.
+1. New **public** repo on GitHub, owned by `noahtaylor1` — `malleable.noahtaylor.co`.
 2. Push this folder to it:
    ```
-   git remote add origin git@github.com:noahtaylor1/malleable.git
+   git remote add origin git@github.com:noahtaylor1/malleable.noahtaylor.co.git
    git push -u origin main
    ```
 3. Repo → **Settings → Pages** → Source: *Deploy from a branch*,
