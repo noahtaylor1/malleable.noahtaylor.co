@@ -51,6 +51,9 @@ const S = {
   tool:'orbit', show:'both', sel:null,
   sect:0.5, sectOn:false,
   /* the nozzle and what it lays */
+  baseOn:true,                   // a closed floor. Off for a shape that has
+                                 // no bottom of its own - a sleeve, a shade, a
+                                 // collar - which would otherwise be given one
   bead:5, spread:6, layer:2.5, baseLayers:1, baseGap:0, // baseGap 0 = half a bead, which is as wide as it may be
   baseCorner:2,                  // mm - how tight a corner the floor may turn
   minPitch:2,                    // mm - the closest two rings may get (0 = half a layer)
@@ -65,7 +68,11 @@ const S = {
   col:null
 };
 const BW = () => Math.max(S.bead, S.spread);
-const baseH = () => Math.max(1, Math.round(S.baseLayers))*S.layer;
+/* Zero when the base is open, and everything that starts above the floor
+   starts on the plate instead: the wall's first layer, the first ring the
+   nonplanar wall looks for, and which moves the G-code gives the floor's
+   feed to. */
+const baseH = () => S.baseOn ? Math.max(1, Math.round(S.baseLayers))*S.layer : 0;
 /* How close the floor's concentric passes run. Half a bead is not a
    taste, it is the closure condition: the last sliver left in the
    middle of a trough is as wide as twice the spacing, and the two
@@ -1077,7 +1084,7 @@ function buildPath(onDone, onStep){
   const bh = baseH();
   const q = bounds();
   const field = G.makeField(q.x0, q.y0, q.x1, q.y1, S.cell);
-  const nBase = Math.max(1, Math.round(S.baseLayers));
+  const nBase = S.baseOn ? Math.max(1, Math.round(S.baseLayers)) : 0;
   const zTop = q.z1;
   const nWall = Math.max(0, Math.floor((zTop - bh)/layer + 1e-6));
   const path = [];
@@ -1941,39 +1948,48 @@ function gcode(){
   L.push('; bead ' + BW().toFixed(1) + ' x ' + S.layer.toFixed(2) + 'mm = ' + area.toFixed(3) +
          'mm^2 at ' + (F/60).toFixed(1) + 'mm/s -> ' + volRate(F).toFixed(1) +
          'mm^3/s of a ' + GC.maxVol.toFixed(1) + 'mm^3/s ceiling');
-  L.push('; floor ' + tp.nBase + ' layer' + (tp.nBase > 1 ? 's' : '') +
-         ', one unbroken spiral a layer, passes ' +
-         (tp.tweenOK ? tp.laneTight.toFixed(2) + '-' + tp.laneWide.toFixed(2) : tp.step.toFixed(2)) +
-         'mm apart (asked ' + baseGap().toFixed(1) + ', never more than half a bead) under a ' +
-         BW().toFixed(1) + 'mm bead = at least ' + (BW()-tp.laneWide || BW()-tp.step).toFixed(2) +
-         'mm of overlap' +
-         (tp.tweenOK ? ', and a pass carries the lane it is in rather than one figure for all of them'
-                     : ', ' + tp.pass.toFixed(3) + 'mm^2 a pass') +
-         ', corners rounded to ' + S.baseCorner.toFixed(1) + 'mm');
-  if(tp.tweenOK)
-    L.push('; floor is a TWEEN, not a stack of insets. Two curves that are each right on their own: ' +
-           'the middle, which is the shape\'s own ridge offset half a bead each side so it comes out ' +
-           'a slot exactly ' + BW().toFixed(1) + 'mm across (' + Math.round(tp.axisMM) + 'mm long), and ' +
-           'the outside, which is the outline half a bead in. Every point of the outline is tied to the ' +
-           'point of the middle nearest it and the passes are laid along the ties - ' + tp.lanes +
-           ' lanes of ' + tp.laneTight.toFixed(2) + '-' + tp.laneWide.toFixed(2) + 'mm. Not all the same ' +
-           'size, because the ties are not all the same length: the same NUMBER of lanes on every tie is ' +
-           'what lets a shape that is not an offset of itself come out even, and a pass carries the lane ' +
-           'it is actually in rather than a nominal one.');
-  else
-    L.push('; floor built from concentric insets: the outline could not be tied to a single middle, ' +
-           'so the tween was not used. Offsets ' + tp.step.toFixed(2) + 'mm apart, each walked whole ' +
-           'and ramped out onto the next over a short arc.');
-  L.push('; the climb is continuous - the pass number grows with the travel, not in steps - so there ' +
-         'is no seam and no shear line across the bottom. It starts at the tip of the middle line, ' +
-         'which puts the one step a spiral cannot avoid on the cap instead of halfway down the slot, ' +
-         'and ends on the outermost loop, which is then walked whole because its bead has to reach the ' +
-         'skin the whole way round. The whole bottom is a single line - no second path is added anywhere.');
-  L.push('; the sliver any set of passes leaves against a curved skin (' + tp.leftoverMM2.toFixed(0) +
-         'mm^2 here) is not given a path of its own: it is handed to the bead running beside it ' +
-         'as extra clay, which comes out fatter and spreads into it' +
-         (tp.unfitMM2 > 1 ? '. ' + tp.unfitMM2.toFixed(0) + 'mm^2 would not fit under the ' +
-          (beadArea()*1.6).toFixed(1) + 'mm^2 ceiling on a bead and is left unfilled' : '') + '.');
+  if(tp.nBase > 0){
+    L.push('; floor ' + tp.nBase + ' layer' + (tp.nBase > 1 ? 's' : '') +
+           ', one unbroken spiral a layer, passes ' +
+           (tp.tweenOK ? tp.laneTight.toFixed(2) + '-' + tp.laneWide.toFixed(2) : tp.step.toFixed(2)) +
+           'mm apart (asked ' + baseGap().toFixed(1) + ', never more than half a bead) under a ' +
+           BW().toFixed(1) + 'mm bead = at least ' + (BW()-tp.laneWide || BW()-tp.step).toFixed(2) +
+           'mm of overlap' +
+           (tp.tweenOK ? ', and a pass carries the lane it is in rather than one figure for all of them'
+                       : ', ' + tp.pass.toFixed(3) + 'mm^2 a pass') +
+           ', corners rounded to ' + S.baseCorner.toFixed(1) + 'mm');
+    if(tp.tweenOK)
+      L.push('; floor is a TWEEN, not a stack of insets. Two curves that are each right on their own: ' +
+             'the middle, which is the shape\'s own ridge offset half a bead each side so it comes out ' +
+             'a slot exactly ' + BW().toFixed(1) + 'mm across (' + Math.round(tp.axisMM) + 'mm long), and ' +
+             'the outside, which is the outline half a bead in. Every point of the outline is tied to the ' +
+             'point of the middle nearest it and the passes are laid along the ties - ' + tp.lanes +
+             ' lanes of ' + tp.laneTight.toFixed(2) + '-' + tp.laneWide.toFixed(2) + 'mm. Not all the same ' +
+             'size, because the ties are not all the same length: the same NUMBER of lanes on every tie is ' +
+             'what lets a shape that is not an offset of itself come out even, and a pass carries the lane ' +
+             'it is actually in rather than a nominal one.');
+    else
+      L.push('; floor built from concentric insets: the outline could not be tied to a single middle, ' +
+             'so the tween was not used. Offsets ' + tp.step.toFixed(2) + 'mm apart, each walked whole ' +
+             'and ramped out onto the next over a short arc.');
+    L.push('; the climb is continuous - the pass number grows with the travel, not in steps - so there ' +
+           'is no seam and no shear line across the bottom. It starts at the tip of the middle line, ' +
+           'which puts the one step a spiral cannot avoid on the cap instead of halfway down the slot, ' +
+           'and ends on the outermost loop, which is then walked whole because its bead has to reach the ' +
+           'skin the whole way round. The whole bottom is a single line - no second path is added anywhere.');
+    L.push('; the sliver any set of passes leaves against a curved skin (' + tp.leftoverMM2.toFixed(0) +
+           'mm^2 here) is not given a path of its own: it is handed to the bead running beside it ' +
+           'as extra clay, which comes out fatter and spreads into it' +
+           (tp.unfitMM2 > 1 ? '. ' + tp.unfitMM2.toFixed(0) + 'mm^2 would not fit under the ' +
+            (beadArea()*1.6).toFixed(1) + 'mm^2 ceiling on a bead and is left unfilled' : '') + '.');
+  } else {
+    L.push('; no floor - the base is left open. The wall starts on the plate at Z0 and ' +
+           'nothing is laid across the bottom, so the bottom edge of the import is the ' +
+           'bottom edge of the print.');
+    L.push('; which is for a shape that has no bottom of its own - a sleeve, a shade, a ' +
+           'collar. A shape that does have one gets a floor laid under it, and that is ' +
+           'the default.');
+  }
   if(tp.nonplanar)
     L.push('; wall NONPLANAR: ' + tp.rings + ' rings, isolines of a field laid over the shell ' +
            'itself rather than flat cuts through it - so every ring is a whole closed curve ' +
@@ -1982,7 +1998,8 @@ function gcode(){
   else
     L.push('; wall PLANAR: one flat loop a layer from Z' + baseH().toFixed(2) +
            ' up (the base is a closed solid, so there was no rim to follow)');
-  L.push('; wall one bead, one unbroken spiral from the floor to the rim - no seam, no travel');
+  L.push('; wall one bead, one unbroken spiral from the ' + (tp.nBase > 0 ? 'floor' : 'plate') +
+         ' to the rim - no seam, no travel');
   L.push('; size ' + w.toFixed(1) + ' x ' + d.toFixed(1) + ' x ' + h.toFixed(1) +
          'mm, centred on X' + GC.originX + ' Y' + GC.originY);
   if(tp.shortBy > 0.5)
@@ -2519,12 +2536,32 @@ function buildPanel(){
   s3.appendChild(el('p','hint','')).id = 'h-bead';
 
   const s4 = sect('Floor');
-  numRow(s4, 'Layers', '', () => Math.round(S.baseLayers),
-         v => { S.baseLayers = Math.max(1, Math.min(40, Math.round(v))); }, 0.08);
-  numRow(s4, 'Pass spacing', 'mm', () => baseGap(),
-         v => { S.baseGap = Math.max(0.5, Math.min(30, v)); }, 0.05);
-  numRow(s4, 'Corner', 'mm', () => S.baseCorner,
-         v => { S.baseCorner = Math.max(0, Math.min(20, v)); }, 0.05);
+  {
+    /* Closed or open. The rest of the section is the floor's own settings,
+       so with no floor to set there is nothing under this but the hint. */
+    const seg = el('div','seg');
+    for(const [lbl, on] of [['Closed', true], ['Open', false]]){
+      const bt = document.createElement('button');
+      bt.type = 'button'; bt.textContent = lbl;
+      bt.setAttribute('aria-pressed', String(S.baseOn === on));
+      bt.onclick = () => {
+        if(S.baseOn === on) return;
+        S.baseOn = on;
+        buildPanel(); sync(); sliceSoon();
+        say(on ? 'Floor · closed' : 'Floor · open, the wall starts on the plate');
+      };
+      seg.appendChild(bt);
+    }
+    const r = el('div','row'); r.appendChild(seg); s4.appendChild(r);
+  }
+  if(S.baseOn){
+    numRow(s4, 'Layers', '', () => Math.round(S.baseLayers),
+           v => { S.baseLayers = Math.max(1, Math.min(40, Math.round(v))); }, 0.08);
+    numRow(s4, 'Pass spacing', 'mm', () => baseGap(),
+           v => { S.baseGap = Math.max(0.5, Math.min(30, v)); }, 0.05);
+    numRow(s4, 'Corner', 'mm', () => S.baseCorner,
+           v => { S.baseCorner = Math.max(0, Math.min(20, v)); }, 0.05);
+  }
   s4.appendChild(el('p','hint','')).id = 'h-floor';
 
   const s5 = sect('Slice');
@@ -2591,7 +2628,13 @@ function syncPanel(){
       'nearly flat are close in Z and lying side by side.<br>'
     : '') + 'The wall is one bead. Its centreline runs ' + (BW()/2).toFixed(1) +
        ' mm inside the skin, so the skin the sketch drew is the skin that prints.');
-  {
+  if(!S.baseOn){
+    setH('h-floor',
+      'Open \u2014 nothing is laid across the bottom. The wall starts on the plate at Z0 ' +
+      'and the bottom edge of the import is the bottom edge of the print.' +
+      '<br>For a shape with no bottom of its own: a sleeve, a shade, a collar. A shape that ' +
+      'does have one wants Closed, or its first ring prints with nothing under it.');
+  } else {
     const st = S.path && S.path.step ? S.path.step : baseGap();
     const tw = S.path && S.path.tweenOK;
     const lo = tw ? S.path.laneTight : st, hi = tw ? S.path.laneWide : st;
@@ -2623,7 +2666,7 @@ function syncPanel(){
           '<br>Corners rounded to ' + S.baseCorner.toFixed(1) + ' mm.'));
   }
   setH('h-slice', S.path
-    ? S.path.nBase + ' floor + ' + S.path.nWall +
+    ? (S.path.nBase > 0 ? S.path.nBase + ' floor + ' : 'open base, ') + S.path.nWall +
       (S.path.nonplanar ? ' nonplanar rings' : ' flat layers') + ' · ' +
       S.path.path.length.toLocaleString() + ' moves' +
       (S.path.dropped ? '<br><span class="warn">' + S.path.dropped +
