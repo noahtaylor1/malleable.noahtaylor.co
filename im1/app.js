@@ -54,6 +54,7 @@ const S = {
   baseOn:true,                   // a closed floor. Off for a shape that has
                                  // no bottom of its own - a sleeve, a shade, a
                                  // collar - which would otherwise be given one
+  baseAuto:true,                 // ...and read off the import until it is set by hand
   bead:5, spread:6, layer:2.5, baseLayers:1, baseGap:0, // baseGap 0 = half a bead, which is as wide as it may be
   baseCorner:2,                  // mm - how tight a corner the floor may turn
   minPitch:2,                    // mm - the closest two rings may get (0 = half a layer)
@@ -218,6 +219,8 @@ function loadBuffer(buf, name){
   }
   S.name = name;
   S.objects = objs;
+  S.baseAuto = true;                 // a new file is a new reading
+  autoBase();
   S.path = null;
   S.sel = null;
   slicers = new Map();
@@ -231,7 +234,8 @@ function loadBuffer(buf, name){
   const n = objs.filter(o => o.role === 'emboss' || o.role === 'deboss').length;
   say(b ? ('Planter ' + Math.round(b.st.size[0]) + ' × ' + Math.round(b.st.size[1]) +
            ' × ' + Math.round(b.st.size[2]) + ' mm, ' + n + ' on it' +
-           (Math.abs(dropped) > 0.05 ? ' \u00b7 dropped ' + dropped.toFixed(1) + ' mm onto the plate' : ''))
+           (Math.abs(dropped) > 0.05 ? ' \u00b7 dropped ' + dropped.toFixed(1) + ' mm onto the plate' : '') +
+           (S.baseOn ? '' : ' \u00b7 open at the bottom, so no floor'))
         : 'Nothing in there reads as a planter');
   S.dropped = dropped;
   if(b) sliceSoon();
@@ -326,6 +330,36 @@ function readRoles(objs, base){
   }
 }
 const theBase = () => S.objects.find(o => o.role === 'base') || null;
+/* ── has the import a bottom of its own? ──────────────────────────
+   A planter modelled as a shell is open at the RIM, which is normal
+   and is the thing the nonplanar wall follows. Open at the BOTTOM is
+   the other case - a sleeve, a shade, a collar - where a floor is a
+   lid the piece never asked for.
+
+   So the two are told apart by where the boundary loops sit, not by
+   how many of them there are: a hole is the bottom when its lowest
+   point is the mesh's own lowest point. The tolerance is a layer,
+   because a bottom edge is rarely dead flat, or a hundredth of the
+   height on something tall enough for that to be the smaller claim. */
+function bottomOpen(m){
+  const SU = window.Surface;
+  if(!SU || !m || !m.pos || !m.pos.length) return false;
+  const bl = SU.boundaryLoops(m);
+  if(!bl.length) return false;                 // watertight: it has a bottom
+  const tol = Math.max(S.layer, (m.max[2] - m.min[2])*0.01);
+  return bl[0].zMin <= m.min[2] + tol;         // bl is sorted by height
+}
+/* The toggle follows the file until someone sets it, and then it is
+   theirs: a hand-set floor survives changing which object is the
+   planter, and only a new import starts the reading again. */
+function autoBase(){
+  if(!S.baseAuto) return false;
+  const b = theBase();
+  const on = !(b && b.kind !== 'curve' && bottomOpen(b.mesh));
+  const changed = on !== S.baseOn;
+  S.baseOn = on;
+  return changed;
+}
 const theTools = () => S.objects.filter(o => o.role === 'emboss' || o.role === 'deboss');
 const theSolids = () => theTools().filter(o => o.kind !== 'curve');
 const theStrokes = () => theTools().filter(o => o.kind === 'curve');
@@ -337,7 +371,7 @@ function setRole(o, role){
   S.path = null;
   /* the view turns about the planter, so when the planter changes the
      view follows it - without changing how far out you are zoomed */
-  if(role === 'base'){ recentre(); A.tx = S.tx; A.ty = S.ty; A.tz = S.tz; }
+  if(role === 'base'){ recentre(); A.tx = S.tx; A.ty = S.ty; A.tz = S.tz; autoBase(); }
   uploadMeshes(); buildPanel(); sync();
   sliceSoon();
 }
@@ -2545,8 +2579,8 @@ function buildPanel(){
       bt.type = 'button'; bt.textContent = lbl;
       bt.setAttribute('aria-pressed', String(S.baseOn === on));
       bt.onclick = () => {
-        if(S.baseOn === on) return;
-        S.baseOn = on;
+        if(S.baseOn === on && !S.baseAuto) return;
+        S.baseOn = on; S.baseAuto = false;
         buildPanel(); sync(); sliceSoon();
         say(on ? 'Floor · closed' : 'Floor · open, the wall starts on the plate');
       };
@@ -2632,8 +2666,11 @@ function syncPanel(){
     setH('h-floor',
       'Open \u2014 nothing is laid across the bottom. The wall starts on the plate at Z0 ' +
       'and the bottom edge of the import is the bottom edge of the print.' +
-      '<br>For a shape with no bottom of its own: a sleeve, a shade, a collar. A shape that ' +
-      'does have one wants Closed, or its first ring prints with nothing under it.');
+      (S.baseAuto
+        ? '<br>Read off the import: its lowest hole is its lowest point, so it has no bottom ' +
+          'of its own \u2014 a sleeve, a shade, a collar. Setting this by hand keeps it set.'
+        : '<br>Set by hand. A shape that does have a bottom wants Closed, or its first ring ' +
+          'prints with nothing under it.'));
   } else {
     const st = S.path && S.path.step ? S.path.step : baseGap();
     const tw = S.path && S.path.tweenOK;
@@ -2645,6 +2682,8 @@ function syncPanel(){
       ' under a ' + BW().toFixed(1) + ' mm bead \u2014 ' + (BW()-hi).toFixed(2) + ' mm of overlap at the widest.' +
       (S.baseGap > gapCap() ? '<br><span class="warn">Held to half a bead: wider and the middle ' +
         'comes out wider than a bead can close.</span>' : '') +
+      (S.baseAuto ? '<br>Closed because the import has a bottom of its own \u2014 its lowest hole, ' +
+        'if it has one, is not at its lowest point. Setting this by hand keeps it set.' : '') +
       (tw
         ? '<br>The floor is a tween, not a stack of insets. The middle is a slot exactly one ' +
           BW().toFixed(1) + ' mm bead across \u2014 the shape\u2019s own ridge, offset half a bead ' +
