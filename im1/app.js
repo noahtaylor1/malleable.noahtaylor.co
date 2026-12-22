@@ -97,9 +97,12 @@ const S = {
      asks for. */
   flow:GC.flowTarget,
   /* Where the nozzle sits for the very first layer, measured off the
-     plate. 0 leaves it where the geometry puts it, a layer up. Set it
-     lower and the first bead is squashed into the plate; the whole
-     print moves with it, since every layer above keeps its spacing. */
+     plate. 0 means "follow the nozzle": half the nozzle's opening,
+     which is as low as this machine is ever told to go. Set it higher
+     and the whole print moves with it, since every layer above keeps
+     its spacing. It cannot be set lower - the tip is a 5mm bore, not
+     a 0.4mm one, and a figure near zero does not squash the first
+     bead, it drives the nozzle into the plate. */
   baseZ:0,
   wobble:true,                   // the drainage weave, on or off
   holeGap:3,                     // mm of CLEAR floor through every hole - the pockets
@@ -156,13 +159,26 @@ const baseGap = () => S.baseGap > 0 ? S.baseGap : BW();
 const lineArea = (w, h) => { const t = h || S.layer; return w*t - t*t*(1 - Math.PI/4); };
 const beadArea = () => lineArea(BW());
 const baseArea = () => Math.min(baseGap()*S.layer, laneCap());
+/* The floor under the first layer: half the nozzle's opening. Nothing
+   in the panel or in the file may put the tip lower. At half a 5mm
+   bore there is still a nozzle's worth of melt under the tip to be
+   pressed into the plate; under that it is the tip itself going down
+   onto the plate, which is a bent nozzle and a scarred bed, not a
+   squashed bead. */
+const minBaseZ = () => S.bead/2;
+/* Where the first layer actually goes. 0 in the box means "follow the
+   nozzle"; a typed figure is obeyed, both held to the floor above. A
+   layer thicker than half the nozzle still lands where the geometry
+   puts it - the floor only ever lifts the first layer, never drops
+   it. */
+const firstZ = () => Math.max(minBaseZ(), S.baseZ > 0 ? S.baseZ : S.layer);
+/* The plate is at Z0 and a layer's nozzle sits at the top of its own
+   band, so the geometry puts the first bead a layer up. firstZ moves
+   it, and everything above it comes along - the layers keep their
+   spacing, the whole stack just sits at a different height. */
+const zLift = () => firstZ() - S.layer;
 /* What every extrusion is multiplied by to land on the flow target.
    1 when no target is set. */
-/* The plate is at Z0 and a layer's nozzle sits at the top of its own
-   band, so the first bead lands a layer up. baseZ moves it, and
-   everything above it comes along - the layers keep their spacing,
-   the whole stack just sits at a different height. */
-const zLift = () => (S.baseZ > 0 ? S.baseZ - S.layer : 0);
 const flowScale = () => {
   if(!(S.flow > 0)) return 1;
   const want = beadArea()*GC.speed;
@@ -2135,6 +2151,9 @@ function gcode(){
            S.strokeW.toFixed(1) + 'mm wide standing ' + S.strokeD.toFixed(1) + 'mm off the wall');
   if(theSolids().length)
     L.push('; solid drawings held to ' + S.relief.toFixed(1) + 'mm off the wall');
+  L.push('; first layer at Z' + firstZ().toFixed(2) + 'mm off the plate, never under the '
+       + minBaseZ().toFixed(2) + 'mm floor of half a nozzle'
+       + (Math.abs(zLift()) > 0.005 ? ', and the stack comes with it' : ''));
   L.push('; the wall moves at most ' + (S.reliefStep > 0 ? S.reliefStep : S.layer).toFixed(1) +
          'mm a layer (45 deg at the layer height), edge eased over ' +
          (S.soften > 0 ? S.soften : BW()*0.5).toFixed(1) + 'mm of travel');
@@ -2614,6 +2633,12 @@ function buildOpts(){
               el('label', null, 'Layers'), el('output', null, String(S.path.nBase + S.path.nWall)));
   }
 }
+/* Every number box on the panel, so a figure that is read off
+   something else - the first layer Z off the nozzle, the pass spacing
+   off the bead - is redrawn when that something else moves instead of
+   sitting there quoting the number it had when the panel was built.
+   The one being typed into is left alone. */
+const NUMS = [];
 function numRow(parent, label, unit, get, set, gain){
   const row = el('div','row');
   row.appendChild(el('label', null, label));
@@ -2643,6 +2668,7 @@ function numRow(parent, label, unit, get, set, gain){
   i.addEventListener('keydown', e => { if(e.key === 'Enter') i.blur(); });
   row.append(i, el('span','unit', unit));
   parent.appendChild(row);
+  NUMS.push({ i, get });
   return i;
 }
 /* A two-state switch in the inspector, laid out like a numRow so
@@ -2677,6 +2703,7 @@ function button(parent, label, fn, off){
 const ROLES = [['Base','base'], ['Emboss','emboss'], ['Deboss','deboss'], ['Off','off']];
 function buildPanel(){
   panel.innerHTML = '';
+  NUMS.length = 0;
 
   const s0 = sect('Import');
   const g0 = el('div','grid2');
@@ -2763,8 +2790,8 @@ function buildPanel(){
          v => { S.minPitch = Math.max(0.05, Math.min(12, v)); }, 0.02);
   numRow(s3, 'Flow', 'mm³/s', () => S.flow,
          v => { S.flow = Math.max(0, Math.min(GC.maxVol, v)); }, 0.2);
-  numRow(s3, 'First layer Z', 'mm', () => S.baseZ,
-         v => { S.baseZ = Math.max(0, Math.min(12, v)); }, 0.02);
+  numRow(s3, 'First layer Z', 'mm', () => firstZ(),
+         v => { S.baseZ = Math.max(minBaseZ(), Math.min(12, v)); }, 0.02);
   s3.appendChild(el('p','hint','')).id = 'h-bead';
 
   const s4 = sect('Floor');
@@ -2813,6 +2840,8 @@ function buildPanel(){
 }
 function syncPanel(){
   const setH = (id, html) => { const e = document.getElementById(id); if(e) e.innerHTML = html; };
+  for(const n of NUMS)
+    if(n.i.isConnected && document.activeElement !== n.i) n.i.value = n.get();
   panel.querySelectorAll('.seg button[data-view]').forEach(b =>
     b.setAttribute('aria-pressed', String(atView(b.dataset.view))));
   const swg = document.getElementById('swatches');
@@ -2855,14 +2884,14 @@ function syncPanel(){
          : '<br><span class="warn">Flow 0: the file is driven at ' + GC.speed.toFixed(1) +
            ' mm/s instead and the bead is whatever the geometry asks for, which is not what the ' +
            'operator dialled in.</span>') +
-       (S.baseZ > 0
-         ? '<br>First layer held at Z' + S.baseZ.toFixed(2) + ' off the plate rather than the ' +
-           S.layer.toFixed(2) + ' mm the geometry puts it at, so the whole stack sits ' +
-           Math.abs(zLift()).toFixed(2) + ' mm ' + (zLift() < 0 ? 'lower' : 'higher') + '.' +
-           (S.baseZ < S.layer*0.4
-             ? ' <span class="warn">Under half a layer: the first bead is being crushed, not laid.</span>'
-             : '')
-         : ''));
+       '<br>First layer at Z' + firstZ().toFixed(2) + ' off the plate' +
+       (Math.abs(zLift()) > 0.005
+         ? ', rather than the ' + S.layer.toFixed(2) + ' mm the geometry puts it at, so the whole ' +
+           'stack sits ' + Math.abs(zLift()).toFixed(2) + ' mm ' +
+           (zLift() < 0 ? 'lower' : 'higher') + '.'
+         : ', which is where the geometry puts it.') +
+       ' It will not go under ' + minBaseZ().toFixed(2) + ' mm \u2014 half the ' +
+       S.bead.toFixed(1) + ' mm nozzle.');
   {
     const st = S.path && S.path.step ? S.path.step : baseGap();
     const tw = S.path && S.path.tweenOK;
