@@ -24,18 +24,53 @@
 const G = window.Geom, FBXR = window.FBX;
 
 /* ── the Ginger G1 ──────────────────────────────────────────────────
-   A Klipper machine with a paste extruder. Every number here is the
-   one the other plates write, so a file off this one prints beside a
-   file off CL1 with nothing to reconcile: E is a volume in cubic
-   millimetres rather than a length of filament, which is what the two
-   rotation distances below make true. */
+   A Klipper machine with a pellet extruder: three heated barrel zones
+   and a 190C nozzle onto a 75C bed, which is what the start block
+   below sets. Every number here is the one the other plates write, so
+   a file off this one prints beside a file off CL1 with nothing to
+   reconcile: E is a volume in cubic millimetres rather than a length
+   of filament, which is what the two rotation distances below make
+   true. */
 const GC = {
   bedTemp:75, zoneTemp:190,
   speed:11.0, travelSpeed:11.0, zSpeed:33.3,
   accelPrint:500, accelTravel:1000, scv:3,
   pa:0.30, paSmooth:0.50,
   rotExtruder:456, rotMixer:8000,
+  /* A CEILING, not a target: the feed is whichever of this and
+     `speed` binds first, and at the beads we lay it is `speed` that
+     binds. 200 is what the files that printed were written against.
+
+     It was briefly set to 60 on my reading of "the operator runs 60"
+     - which turned out to be 60 PERCENT on the machine's flow knob,
+     not 60mm^3/s. The printer's own screen reads "60%  42.5mm^3/s",
+     and 42.5 is what this plate's floor lane comes to at 11mm/s with
+     that 60% applied. A percentage is not a rate; the ceiling never
+     had anything to do with it.
+
+     Beware the same confusion in a slicer field: the shelf file
+     carries "maxvol 200.0mm^3/s" beside "FLOW TARGET 270.0mm^3/s
+     (width/mult ignored)", and the flow target is what came out. */
   maxVol:200,
+  /* ── the flow target ─────────────────────────────────────────
+     mm^3/s at the print speed, and it is what the machine is
+     actually asked for: the bead's width and layer set where the
+     passes GO, this sets how much goes down them. That is the same
+     split the Rhino exporter writes as "FLOW TARGET 270.0mm^3/s
+     (width/mult ignored)", and it is why these two numbers are
+     allowed to disagree with each other.
+
+     60 is the operator's own figure: what he feeds a 5mm nozzle to
+     get a 7mm bead at a 2.5mm layer, moving at 11mm/s. Taken as
+     geometry those numbers do not agree - 7 x 2.5 of section at
+     11mm/s is 177.7mm^3/s, three times this - so one of the two is
+     not what this plate's bead model thinks it is. The bead that
+     comes out is his; the model is mine. Where they disagree, his
+     wins, and this is where that is written down rather than hidden
+     in a fudged width.
+
+     0 turns it off and the bead's own geometry sets the flow. */
+  flowTarget:60,
   fan:0,
   zhop:1.50, retractF:9000,
   retract:30, unretract:40,
@@ -51,11 +86,16 @@ const S = {
   tool:'orbit', show:'both', sel:null,
   sect:0.5, sectOn:false,
   /* the nozzle and what it lays */
-  baseOn:true,                   // a closed floor. Off for a shape that has
-                                 // no bottom of its own - a sleeve, a shade, a
-                                 // collar - which would otherwise be given one
-  baseAuto:true,                 // ...and read off the import until it is set by hand
-  bead:5, spread:6, layer:2.5, baseLayers:1, baseGap:0, // baseGap 0 = half a bead, which is as wide as it may be
+  /* the operator's setup: a 5mm nozzle laying a 7mm bead at a 2.5mm
+     layer, passes 7mm apart, 11mm/s, 42.5mm^3/s */
+  bead:5, spread:7, layer:2.5, baseLayers:1, baseGap:0,  // 0 = a bead apart
+  wobble:true,                   // the drainage weave, on or off
+  holeGap:3,                     // mm of CLEAR floor through every hole - the pockets
+                                 // round the edge and the two ends of the centre slot.
+                                 // What the weave and the slot have to do to open that
+                                 // much is worked out from the bead and the lane.
+  drainWiden:3,                  // mm the weave opens out by as it goes inward
+  minGap:1,                      // mm - the closest any two passes may come
   baseCorner:2,                  // mm - how tight a corner the floor may turn
   minPitch:2,                    // mm - the closest two rings may get (0 = half a layer)
   relief:12, reliefStep:0,       // mm - how far a solid may move the wall, and how fast (0 = a layer)
@@ -69,33 +109,55 @@ const S = {
   col:null
 };
 const BW = () => Math.max(S.bead, S.spread);
-/* Zero when the base is open, and everything that starts above the floor
-   starts on the plate instead: the wall's first layer, the first ring the
-   nonplanar wall looks for, and which moves the G-code gives the floor's
-   feed to. */
-const baseH = () => S.baseOn ? Math.max(1, Math.round(S.baseLayers))*S.layer : 0;
-/* How close the floor's concentric passes run. Half a bead is not a
-   taste, it is the closure condition: the last sliver left in the
-   middle of a trough is as wide as twice the spacing, and the two
-   sides of it are only laid down if a bead reaches across. Spacing a
-   whole bead apart looks economical and leaves a four millimetre
-   slot the length of the pot - which is the gap that was there.
-   Asking for more than half a bead is therefore refused rather than
-   obeyed. The clay does not change: a pass carries the lane it
-   covers, so twice as many passes each carry half as much. */
-const gapCap = () => BW()*0.5;          // the hard limit: two sides a bead apart just touch
-const baseGap = () => Math.min(S.baseGap > 0 ? S.baseGap : BW()*0.45, gapCap());
+const baseH = () => Math.max(1, Math.round(S.baseLayers))*S.layer;
+/* How far apart the floor's passes run. This used to be held to half
+   a bead and anything wider was refused rather than obeyed, which
+   was right when the floor was built by insetting a contour over and
+   over: the last sliver left in the middle came out twice the
+   spacing across, so only a spacing of half a bead let the two sides
+   of it meet. The tween has no such sliver - the middle is a slot
+   exactly one bead wide by construction - so the old limit was
+   holding the number down for a reason that no longer applies, and
+   typing 8 into a box that quietly gave you 3 is worse than refusing
+   it. What you ask for is what is laid.
+
+   Two things still change as it opens up, and both are said in the
+   panel rather than enforced:
+
+   - at a bead apart the passes just touch. Wider than that and the
+     floor has gaps down it: fine for a planter bottom that wants to
+     drain or a piece that wants the look, not fine for watertight.
+   - a pass carries the lane it covers, so a wider spacing means more
+     material through the same nozzle. Past the point where a bead of
+     its own width can hold that lane, the melt is held back to what the
+     bead can take rather than piled into a ridge, and the floor
+     comes out open instead of over-extruded. */
+const gapCap = () => BW();              // where two passes stop touching
+const laneCap = () => lineArea(BW());   // the most one pass can carry
+/* 0 means "follow the bead": the passes are laid a bead apart, so
+   they just touch and the floor closes with nothing doubled. Set a
+   number and that number is what is laid, tighter or wider. */
+const baseGap = () => S.baseGap > 0 ? S.baseGap : BW();
 /* A laid bead is a rectangle with half-round ends; a base pass is
    pressed between its neighbours, so it is a plain rectangle of
    exactly the floor its spacing has to fill. */
 const lineArea = (w, h) => { const t = h || S.layer; return w*t - t*t*(1 - Math.PI/4); };
 const beadArea = () => lineArea(BW());
-const baseArea = () => baseGap()*S.layer;
-const printFeed = () => {
-  const a = Math.max(beadArea(), baseArea(), 1e-6);
-  return Math.max(30, Math.round(60*Math.min(GC.speed, GC.maxVol/a)));
+const baseArea = () => Math.min(baseGap()*S.layer, laneCap());
+/* What every extrusion is multiplied by to land on the flow target.
+   1 when no target is set. */
+const flowScale = () => {
+  if(!(GC.flowTarget > 0)) return 1;
+  const want = beadArea()*GC.speed;
+  return want > 1e-9 ? GC.flowTarget/want : 1;
 };
-const volRate = f => Math.max(beadArea(), baseArea())*f/60;
+const printFeed = () => {
+  const a = Math.max(beadArea(), baseArea(), 1e-6)*flowScale();
+  /* floor, not round: F is whole units, and rounding up puts the
+     rate a hair over a ceiling that exists to not be gone over */
+  return Math.max(30, Math.floor(60*Math.min(GC.speed, GC.maxVol/a)));
+};
+const volRate = f => Math.max(beadArea(), baseArea())*flowScale()*f/60;
 
 const A = { az:S.az, el:S.el, scale:S.scale, tx:0, ty:0, tz:0 };
 const RAD = Math.PI/180;
@@ -219,8 +281,6 @@ function loadBuffer(buf, name){
   }
   S.name = name;
   S.objects = objs;
-  S.baseAuto = true;                 // a new file is a new reading
-  autoBase();
   S.path = null;
   S.sel = null;
   slicers = new Map();
@@ -234,8 +294,7 @@ function loadBuffer(buf, name){
   const n = objs.filter(o => o.role === 'emboss' || o.role === 'deboss').length;
   say(b ? ('Planter ' + Math.round(b.st.size[0]) + ' × ' + Math.round(b.st.size[1]) +
            ' × ' + Math.round(b.st.size[2]) + ' mm, ' + n + ' on it' +
-           (Math.abs(dropped) > 0.05 ? ' \u00b7 dropped ' + dropped.toFixed(1) + ' mm onto the plate' : '') +
-           (S.baseOn ? '' : ' \u00b7 open at the bottom, so no floor'))
+           (Math.abs(dropped) > 0.05 ? ' \u00b7 dropped ' + dropped.toFixed(1) + ' mm onto the plate' : ''))
         : 'Nothing in there reads as a planter');
   S.dropped = dropped;
   if(b) sliceSoon();
@@ -330,36 +389,6 @@ function readRoles(objs, base){
   }
 }
 const theBase = () => S.objects.find(o => o.role === 'base') || null;
-/* ── has the import a bottom of its own? ──────────────────────────
-   A planter modelled as a shell is open at the RIM, which is normal
-   and is the thing the nonplanar wall follows. Open at the BOTTOM is
-   the other case - a sleeve, a shade, a collar - where a floor is a
-   lid the piece never asked for.
-
-   So the two are told apart by where the boundary loops sit, not by
-   how many of them there are: a hole is the bottom when its lowest
-   point is the mesh's own lowest point. The tolerance is a layer,
-   because a bottom edge is rarely dead flat, or a hundredth of the
-   height on something tall enough for that to be the smaller claim. */
-function bottomOpen(m){
-  const SU = window.Surface;
-  if(!SU || !m || !m.pos || !m.pos.length) return false;
-  const bl = SU.boundaryLoops(m);
-  if(!bl.length) return false;                 // watertight: it has a bottom
-  const tol = Math.max(S.layer, (m.max[2] - m.min[2])*0.01);
-  return bl[0].zMin <= m.min[2] + tol;         // bl is sorted by height
-}
-/* The toggle follows the file until someone sets it, and then it is
-   theirs: a hand-set floor survives changing which object is the
-   planter, and only a new import starts the reading again. */
-function autoBase(){
-  if(!S.baseAuto) return false;
-  const b = theBase();
-  const on = !(b && b.kind !== 'curve' && bottomOpen(b.mesh));
-  const changed = on !== S.baseOn;
-  S.baseOn = on;
-  return changed;
-}
 const theTools = () => S.objects.filter(o => o.role === 'emboss' || o.role === 'deboss');
 const theSolids = () => theTools().filter(o => o.kind !== 'curve');
 const theStrokes = () => theTools().filter(o => o.kind === 'curve');
@@ -371,7 +400,7 @@ function setRole(o, role){
   S.path = null;
   /* the view turns about the planter, so when the planter changes the
      view follows it - without changing how far out you are zoomed */
-  if(role === 'base'){ recentre(); A.tx = S.tx; A.ty = S.ty; A.tz = S.tz; autoBase(); }
+  if(role === 'base'){ recentre(); A.tx = S.tx; A.ty = S.ty; A.tz = S.tz; }
   uploadMeshes(); buildPanel(); sync();
   sliceSoon();
 }
@@ -442,7 +471,7 @@ void main(){
   /* the pigment if one is chosen, otherwise the print as it comes off
      the machine: paper, with the light doing all the work */
   vec3 body = uMat.a > 0.5 ? uMat.rgb : mix(uPaper, uInk, 0.11);
-  /* the drawing is the same clay, read a shade apart so you can see
+  /* the drawing is the same material, read a shade apart so you can see
      which way it was told to go */
   if(vRole > 1.5) body = mix(body, uInk, 0.30);        // deboss, sunk
   else if(vRole > 0.5) body = mix(body, uPaper, 0.30); // emboss, proud
@@ -535,7 +564,7 @@ function uploadMeshes(){
 }
 
 /* ── the bead ────────────────────────────────────────────────────
-   The path drawn as the clay it actually is: a ribbon the width of
+   The path drawn as the bead it actually is: a ribbon the width of
    the bead, crowned across its width so two beads a spacing apart
    intersect each other the way they will on the plate instead of
    fighting for the same plane. Three vertices across is enough -
@@ -688,7 +717,7 @@ function draw(){
   gl.clearColor(c.paper[0], c.paper[1], c.paper[2], 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-  /* the clay as it will be laid: the bead mesh instead of the sketch */
+  /* the bead as it will be laid: the bead mesh instead of the sketch */
   if(S.show === 'bead' && beadCount){
     gl.useProgram(progTri);
     setCam(progTri, uT, c);
@@ -1005,7 +1034,7 @@ function makeRelief(){
   const cap = Math.max(0, S.relief);
   /* How fast the wall may walk out from under itself. A step of
      one layer height across one layer is 45 degrees, which is about
-     what clay this fat will carry; the default is therefore the
+     a bead this fat will carry; the default is therefore the
      layer, and anything less than that only blurs the drawing. */
   const rate = S.reliefStep > 0 ? S.reliefStep : S.layer;
   const soften = S.soften > 0 ? S.soften : BW()*0.5;
@@ -1118,13 +1147,14 @@ function buildPath(onDone, onStep){
   const bh = baseH();
   const q = bounds();
   const field = G.makeField(q.x0, q.y0, q.x1, q.y1, S.cell);
-  const nBase = S.baseOn ? Math.max(1, Math.round(S.baseLayers)) : 0;
+  const nBase = Math.max(1, Math.round(S.baseLayers));
   const zTop = q.z1;
   const nWall = Math.max(0, Math.floor((zTop - bh)/layer + 1e-6));
   const path = [];
   let last = null, top = bh, dropped = 0, laid = 0, rimWarn = null;
   let stepUsed = baseGap(), shortBy = 0, gapFilled = 0, leftoverMM2 = 0, unfitMM2 = 0;
-  let tweenOK = 0, inset = 0, axisMM = 0, lanes = 0, laneWide = 0, laneTight = 0, tweenErr = null;
+  let tweenOK = 0, inset = 0, axisMM = 0, lanes = 0, laneWide = 0, laneTight = 0, tweenErr = null
+  let holeMax = 0;
   const aBead = beadArea();
 
   /* the region at one height, as a signed distance over the footprint.
@@ -1227,7 +1257,7 @@ function buildPath(onDone, onStep){
      is 164 mm long and a tie that is 140 mm long are cut into the
      same number of passes, so the passes are a little closer
      together at one end than the other. That is the slack the shape
-     needs to come out even, and the clay follows it - a point
+     needs to come out even, and the extrusion follows it - a point
      carries the lane it is actually in, not a nominal one.
 
      The first turn sits half a lane off the middle, so its two sides
@@ -1311,9 +1341,33 @@ function buildPath(onDone, onStep){
        size: the passes run a little closer together where the shape
        is narrower, which is the slack that lets a tween between two
        curves that are not offsets of each other come out even. */
+    /* ── the waist ────────────────────────────────────────────
+       The slot is a bead wide at its tips and pinched to a layer
+       through its middle third, so the two beads that make it come
+       together there instead of standing a bead apart. A floor is
+       at its floppiest in the middle, furthest from the wall on
+       every side, and that is where the extra material goes.
+
+       Eased in over the sixth either side of the middle third, so
+       it is an hourglass rather than a step: the passes that orbit
+       it follow its shape, and a step in the slot would be a step
+       in all of them. */
+    const waist = Math.min(half, S.layer*0.5);
+    /* the tips stand a bead plus the hole gap off the axis, so the
+       two beads there are holeGap of clear floor apart and the ends
+       of the slot drain; the waist is unchanged and still closes */
+    const tipOff = (BW() + Math.max(0, S.holeGap))*0.5;
+    const off = new Float64Array(K);
+    for(let i=0;i<K;i++){
+      const s = len > 1e-9 ? arc[i]/len : 0.5;   // where along the middle line
+      const t = Math.min(1, Math.abs(s - 0.5)*2); // 0 at the waist, 1 at the tips
+      const u = t <= 1/3 ? 0 : t >= 2/3 ? 1 : (t - 1/3)*3;
+      off[i] = waist + (tipOff - waist)*(u*u*(3 - 2*u));
+    }
+
     let maxD = 0, minD = Infinity;
     for(let i=0;i<K;i++){
-      const d = dst[i] - half;
+      const d = dst[i] - off[i];
       if(d > maxD) maxD = d;
       if(d < minD) minD = d;
     }
@@ -1322,20 +1376,99 @@ function buildPath(onDone, onStep){
     const n = Math.max(1, Math.ceil(maxD/gap - 1e-9));
     stepUsed = maxD/n;
 
-    /* the slot: every tie walked back from the skin to half a bead
-       off the axis */
+    /* the slot: every tie walked back from the skin to its own
+       offset off the axis */
     const sx = new Float64Array(K), sy = new Float64Array(K), ln = new Float64Array(K);
+    const tx = new Float64Array(K), ty = new Float64Array(K);   // the tie, as a direction
     for(let i=0;i<K;i++){
       const d = dst[i] || 1e-9;
       const ux = (O[i][0]-inx[i])/d, uy = (O[i][1]-iny[i])/d;
-      sx[i] = inx[i] + ux*half; sy[i] = iny[i] + uy*half;
-      ln[i] = Math.max(0, dst[i] - half)/n;      // this tie's lane
+      tx[i] = ux; ty[i] = uy;
+      sx[i] = inx[i] + ux*off[i]; sy[i] = iny[i] + uy*off[i];
+      ln[i] = Math.max(0, dst[i] - off[i])/n;    // this tie's lane
     }
+
+    /* ── the drain ───────────────────────────────────────────────
+       One pass, three in from the edge, weaving in and out along
+       its own tie as it goes round. Where it leans out it pulls
+       away from the pass outside it and the two stop touching -
+       that gap is a hole through a one-layer floor, which is
+       drainage; where it leans in it does the same on the other
+       side, half a wavelength along. So one sine gives a row of
+       pockets all the way round the perimeter, alternating sides,
+       and the floor loses none of its passes to get them.
+
+       Whole cycles only, so the weave closes on itself where the
+       turn does and the spiral stays continuous. */
+    const drainOn = S.wobble && S.holeGap > 0;
+    /* six passes in from the edge, so the outermost five and the
+       lap that follows them are never touched: the edge of the
+       floor stays exactly the edge the outline drew. */
+    const drainK = Math.max(0, n - 6);
+    const drainIn  = Math.max(1, Math.min(12, drainK + 1));   // passes it fades over, inward
+    /* and outward: 1 means the drain pass is the outermost one that
+       weaves at all. It has to be, for the parting to survive - the
+       pocket IS the drain pass pulling away from the pass outside
+       it, so anything that leans with it closes the pocket by the
+       same amount it leans. Tweened outward over three, the parting
+       went from 5.0mm of clear floor to 1.5. They are the same
+       degree of freedom, and the parting wins. The edge is kept
+       clean by distance instead: six passes in, so the outermost
+       five and the lap after them never move. */
+    const drainOut = 1;
+    const drainCyc = Math.max(2, Math.round(G.loopLen(O0)/Math.max(BW()*36, 1)));
 
     const pts = [], areas = [];
     for(let k=0;k<n;k++) for(let i=0;i<K;i++){
-      const v = (k + i/K)/n;
-      pts.push([sx[i] + (O[i][0]-sx[i])*v, sy[i] + (O[i][1]-sy[i])*v]);
+      /* The last turn used to climb all the way onto the outermost
+         loop, meeting it at nothing, and the two then ran together
+         for the length of the closing ramp. Held a millimetre short
+         of it instead: the loop is still walked whole, the spiral
+         still ends beside it, and no two passes anywhere in the
+         floor come closer than that. */
+      /* held back along the tie, and the tie is not quite the
+         shortest way between two passes - where the ties fan at a
+         corner the two curves come a little closer than their tie
+         separation says. A quarter again of headroom covers the
+         difference and the measured closest approach clears the
+         millimetre. */
+      const vCap = dst[i] > 1e-6 ? 1 - S.minGap*1.25/dst[i] : 1;
+      const v = Math.min((k + i/K)/n, vCap);
+      let qx = sx[i] + (O[i][0]-sx[i])*v, qy = sy[i] + (O[i][1]-sy[i])*v;
+      if(drainOn && k > drainK - drainIn && k < drainK + drainOut){
+        /* Spread over six passes going inwards rather than landing
+           on one. The pocket is the gap between the drain pass and
+           the pass outside it, which does not weave, and that stays
+           full size; behind it the weave leans the same way and
+           fades out, so no two neighbours shift much against each
+           other and the shove that pays for the pocket is shared.
+
+           It opens out as it goes in - widened toward the middle by
+           `drainWiden` - and still returns to nothing by the sixth,
+           so there is no step at the far end of it. Twelve is as far
+           as it goes: carried all the way to the centre it swamps the
+           slot, which is a 2.5mm feature and cannot take a 6mm
+           wave. */
+        const j = drainK - k;                       // + inward, - outward
+        /* how far this pass has to lean to leave holeGap of clear
+           floor against the one outside it, on this tie, with this
+           tie's lane - so every pocket opens the same amount
+           whatever the lane does */
+        const need = Math.max(0, S.holeGap + BW() - ln[i]);
+        const grow = j >= 0 ? need + S.drainWiden*(j/Math.max(1, drainIn-1)) : need;
+        const fade = j >= 0 ? 1 - j/drainIn : 1 + j/drainOut;
+        /* A pass can only lean as far as the lane it is in, less the
+           gap it must keep: lean further and it crosses the pass it
+           was leaning away from. So the hole a weave can open has a
+           ceiling, 2*lane - bead - minGap, and asking for more than
+           that gets the most the lane allows rather than an overlap.
+           The panel says what that ceiling is on this floor. */
+        const room = Math.max(0, ln[i] - S.minGap);
+        let wob = Math.sin(2*Math.PI*drainCyc*(i/K))*grow*Math.max(0, fade);
+        wob = Math.max(-room, Math.min(room, wob));
+        qx += tx[i]*wob; qy += ty[i]*wob;
+      }
+      pts.push([qx, qy]);
       /* the innermost pass is alone over the whole half-bead between
          it and the axis, so it carries that as well as its own lane;
          the last turn closes onto the outermost loop over its own
@@ -1343,11 +1476,14 @@ function buildPath(onDone, onStep){
       let w = ln[i];
       if(k === 0){
         const t = i/K;
-        w = (half + ln[i]*0.5)*(1-t) + ln[i]*t;
+        w = (off[i] + ln[i]*0.5)*(1-t) + ln[i]*t;
       } else if(k === n-1){
         w = ln[i]*(1 - (i/K)*0.5);
       }
-      areas.push(w*S.layer);
+      /* a bead will only hold so much: past that the lane is wider
+         than the nozzle can fill and the floor is meant to come out
+         open, not piled into a ridge */
+      areas.push(Math.min(w*S.layer, laneCap()));
     }
     /* and the outermost loop whole, because its bead has to reach the
        skin the whole way round and a turn that climbs onto it only
@@ -1357,11 +1493,14 @@ function buildPath(onDone, onStep){
       pts.push([O[j][0], O[j][1]]);
       /* it starts where the last turn landed on it, with nothing
          between them, and opens to half a lane clear by the time it
-         comes round - so that is the clay it carries, on top of the
+         comes round - so that is the material it carries, on top of the
          half bead it owns out to the skin */
-      areas.push((half + ln[j]*0.5*t)*S.layer);
+      areas.push(Math.min((half + ln[j]*0.5*t)*S.layer, laneCap()));
     }
-    return { pts, areas, axis, n, maxD, minD };
+    /* the biggest hole this floor's tightest lane can open */
+    let holeMax = Infinity;
+    for(let i=0;i<K;i++) holeMax = Math.min(holeMax, 2*ln[i] - BW() - S.minGap);
+    return { pts, areas, axis, n, maxD, minD, holeMax: Math.max(0, holeMax) };
   }
 
   /* ── the floor ───────────────────────────────────────────────────
@@ -1406,7 +1545,7 @@ function buildPath(onDone, onStep){
     let pts = null, areas = null;
     if(tw){
       pts = tw.pts; areas = tw.areas;
-      tweenOK++; axisMM = G.loopLen(tw.axis); lanes = tw.n;
+      tweenOK++; axisMM = G.loopLen(tw.axis); lanes = tw.n; holeMax = tw.holeMax;
       laneWide = tw.maxD/tw.n; laneTight = tw.minD/tw.n;
     } else {
       inset++;
@@ -1414,7 +1553,7 @@ function buildPath(onDone, onStep){
     const nPass = Math.max(1, Math.ceil(span/gap - 1e-9));
     const step = span/nPass;
     stepUsed = step;
-    const aLane = step*S.layer;
+    const aLane = Math.min(step*S.layer, laneCap());
     round = Math.max(0, S.baseCorner);
     /* A loop is a pass only if there is room to walk round it. Inset
        to the very bottom of the trough and the two sides of the
@@ -1488,7 +1627,7 @@ function buildPath(onDone, onStep){
        reach the skin the whole way round, and a turn that ramps onto
        it only arrives there at one point. Only the ramp that feeds
        it has a loop beside it that is not ramping too, so only that
-       ramp is closing on its neighbour - and it carries less clay as
+       ramp is closing on its neighbour - and it carries less material as
        it closes, in proportion to the lane it still has.
 
        The innermost end is left to the gap fill, which is where a
@@ -1525,7 +1664,7 @@ function buildPath(onDone, onStep){
             const m = Math.max(2, Math.min(n-1, Math.round(n*Math.min(0.5, ramp/len))));
             /* the ramp into the outermost loop is the one case where
                the neighbour is standing still: its lane narrows as it
-               closes, so its clay does too */
+               closes, so its extrusion does too */
             const closing = (r === L-2);
             const pts = [Aa[0]], areas = [aLane];
             for(let i=1;i<=n;i++){
@@ -1573,17 +1712,22 @@ function buildPath(onDone, onStep){
        Concentric loops never quite cover a shape: there is always a
        sliver left where the offsets ran out. A slicer either lays an
        extra bead into it or, when it is narrow, simply pushes more
-       clay through the bead already running alongside and lets it
+       material through the bead already running alongside and lets it
        spread - and that second way is the one that leaves no extra
        path to overlap anything.
 
        So: measure what the beads actually missed, and hand every
-       square millimetre of it to the nearest bead as extra clay.
+       square millimetre of it to the nearest bead as extra material.
        Nothing is added to the path; some of it just comes out
        fatter. A bead will only take so much, so anything that will
        not fit is counted and said in the header rather than
        quietly dropped. */
-    if(path.length - from > 8){
+    /* Only when the floor was meant to close. Asked for passes wider
+       apart than a bead, the gap between them IS the floor that was
+       asked for - handing it to the beads either side would swell
+       every one of them to the ceiling trying to fill a floor that is
+       open on purpose, and then report most of it as unfilled. */
+    if(path.length - from > 8 && baseGap() <= gapCap()){
       const n0 = path.length - from;
       const polys = [[]];
       for(let i=from;i<path.length;i++){
@@ -1763,7 +1907,7 @@ function buildPath(onDone, onStep){
          point and the next, which is a corner no bead this fat can
          turn - and what comes out is a row of spikes rather than the
          mark. So the step is carried over about half a bead of travel,
-         which is what the clay would do to it anyway. */
+         which is what the melt would do to it anyway. */
       if(blendPts > 0){
         const sm = new Float64Array(N);
         for(let pass=0; pass<2; pass++){
@@ -1778,7 +1922,7 @@ function buildPath(onDone, onStep){
         }
         shift.set(sm);
       }
-      /* A relief that arrives all at once is an overhang, and clay
+      /* A relief that arrives all at once is an overhang, and a bead
          does not do overhangs: the step from the layer below is held
          to what a bead this wide can carry out over itself. */
       if(prevShift) for(let i=0;i<N;i++){
@@ -1889,7 +2033,7 @@ function buildPath(onDone, onStep){
     if(path.length < 8) return onDone(null);
     onDone({ path, top, step:stepUsed, pass:stepUsed*S.layer, dropped, rings: npRings, warn: rimWarn,
              shortBy, gapFilled, leftoverMM2, unfitMM2,
-             tweenOK, inset, axisMM, lanes, laneWide, laneTight, tweenErr,
+             tweenOK, inset, axisMM, lanes, laneWide, laneTight, tweenErr, holeMax,
              nonplanar: npUsed, nBase, nWall: laid });
   }
   step();
@@ -1932,7 +2076,8 @@ function gcode(){
   }
   const cx = (x0+x1)/2, cy = (y0+y1)/2;
   const PX = p => GC.originX + (p.x - cx), PY = p => GC.originY + (p.y - cy);
-  const area = beadArea(), aBase = baseArea(), F = printFeed();
+  const area = beadArea(), aBase = baseArea(), F = printFeed(), fScale = flowScale();
+  const flat = GC.flowTarget > 0;
   const bTop = baseH() + 1e-9;
   const w = x1-x0, d = y1-y0, h = tp.top;
   const L = [];
@@ -1982,48 +2127,54 @@ function gcode(){
   L.push('; bead ' + BW().toFixed(1) + ' x ' + S.layer.toFixed(2) + 'mm = ' + area.toFixed(3) +
          'mm^2 at ' + (F/60).toFixed(1) + 'mm/s -> ' + volRate(F).toFixed(1) +
          'mm^3/s of a ' + GC.maxVol.toFixed(1) + 'mm^3/s ceiling');
-  if(tp.nBase > 0){
-    L.push('; floor ' + tp.nBase + ' layer' + (tp.nBase > 1 ? 's' : '') +
-           ', one unbroken spiral a layer, passes ' +
-           (tp.tweenOK ? tp.laneTight.toFixed(2) + '-' + tp.laneWide.toFixed(2) : tp.step.toFixed(2)) +
-           'mm apart (asked ' + baseGap().toFixed(1) + ', never more than half a bead) under a ' +
-           BW().toFixed(1) + 'mm bead = at least ' + (BW()-tp.laneWide || BW()-tp.step).toFixed(2) +
-           'mm of overlap' +
-           (tp.tweenOK ? ', and a pass carries the lane it is in rather than one figure for all of them'
-                       : ', ' + tp.pass.toFixed(3) + 'mm^2 a pass') +
-           ', corners rounded to ' + S.baseCorner.toFixed(1) + 'mm');
-    if(tp.tweenOK)
-      L.push('; floor is a TWEEN, not a stack of insets. Two curves that are each right on their own: ' +
-             'the middle, which is the shape\'s own ridge offset half a bead each side so it comes out ' +
-             'a slot exactly ' + BW().toFixed(1) + 'mm across (' + Math.round(tp.axisMM) + 'mm long), and ' +
-             'the outside, which is the outline half a bead in. Every point of the outline is tied to the ' +
-             'point of the middle nearest it and the passes are laid along the ties - ' + tp.lanes +
-             ' lanes of ' + tp.laneTight.toFixed(2) + '-' + tp.laneWide.toFixed(2) + 'mm. Not all the same ' +
-             'size, because the ties are not all the same length: the same NUMBER of lanes on every tie is ' +
-             'what lets a shape that is not an offset of itself come out even, and a pass carries the lane ' +
-             'it is actually in rather than a nominal one.');
-    else
-      L.push('; floor built from concentric insets: the outline could not be tied to a single middle, ' +
-             'so the tween was not used. Offsets ' + tp.step.toFixed(2) + 'mm apart, each walked whole ' +
-             'and ramped out onto the next over a short arc.');
-    L.push('; the climb is continuous - the pass number grows with the travel, not in steps - so there ' +
-           'is no seam and no shear line across the bottom. It starts at the tip of the middle line, ' +
-           'which puts the one step a spiral cannot avoid on the cap instead of halfway down the slot, ' +
-           'and ends on the outermost loop, which is then walked whole because its bead has to reach the ' +
-           'skin the whole way round. The whole bottom is a single line - no second path is added anywhere.');
-    L.push('; the sliver any set of passes leaves against a curved skin (' + tp.leftoverMM2.toFixed(0) +
-           'mm^2 here) is not given a path of its own: it is handed to the bead running beside it ' +
-           'as extra clay, which comes out fatter and spreads into it' +
-           (tp.unfitMM2 > 1 ? '. ' + tp.unfitMM2.toFixed(0) + 'mm^2 would not fit under the ' +
-            (beadArea()*1.6).toFixed(1) + 'mm^2 ceiling on a bead and is left unfilled' : '') + '.');
-  } else {
-    L.push('; no floor - the base is left open. The wall starts on the plate at Z0 and ' +
-           'nothing is laid across the bottom, so the bottom edge of the import is the ' +
-           'bottom edge of the print.');
-    L.push('; which is for a shape that has no bottom of its own - a sleeve, a shade, a ' +
-           'collar. A shape that does have one gets a floor laid under it, and that is ' +
-           'the default.');
-  }
+  if(GC.flowTarget > 0)
+    L.push('; FLOW TARGET ' + GC.flowTarget.toFixed(1) + 'mm^3/s at ' + GC.speed.toFixed(1) +
+           'mm/s, flat - floor and wall alike, every move the same. The bead width and the ' +
+           'pass spacing decide where the passes go; they do not decide how much goes down ' +
+           'each one. Scaled by ' + fScale.toFixed(4) + ' off the ' + area.toFixed(3) +
+           'mm^2 the geometry would have asked for, so run the machine at 100 percent flow.');
+  L.push('; floor ' + tp.nBase + ' layer' + (tp.nBase > 1 ? 's' : '') +
+         ', one unbroken spiral a layer, passes ' +
+         (tp.tweenOK ? tp.laneTight.toFixed(2) + '-' + tp.laneWide.toFixed(2) : tp.step.toFixed(2)) +
+         'mm apart (asked ' + baseGap().toFixed(1) + ') under a ' +
+         BW().toFixed(1) + 'mm bead = ' +
+         ((BW() - (tp.laneWide || tp.step)) >= 0
+           ? 'at least ' + (BW()-(tp.laneWide || tp.step)).toFixed(2) + 'mm of overlap'
+           : 'a gap of up to ' + ((tp.laneWide || tp.step)-BW()).toFixed(2) +
+             'mm between passes - this floor does not close') +
+         (tp.tweenOK ? ', and a pass carries the lane it is in rather than one figure for all of them'
+                     : ', ' + tp.pass.toFixed(3) + 'mm^2 a pass') +
+         ', corners rounded to ' + S.baseCorner.toFixed(1) + 'mm');
+  if(tp.tweenOK)
+    L.push('; floor is a TWEEN, not a stack of insets. Two curves that are each right on their own: ' +
+           'the middle, which is the shape\'s own ridge offset half a bead each side so it comes out ' +
+           'a slot exactly ' + BW().toFixed(1) + 'mm across (' + Math.round(tp.axisMM) + 'mm long), and ' +
+           'the outside, which is the outline half a bead in. Every point of the outline is tied to the ' +
+           'point of the middle nearest it and the passes are laid along the ties - ' + tp.lanes +
+           ' lanes of ' + tp.laneTight.toFixed(2) + '-' + tp.laneWide.toFixed(2) + 'mm. Not all the same ' +
+           'size, because the ties are not all the same length: the same NUMBER of lanes on every tie is ' +
+           'what lets a shape that is not an offset of itself come out even, and a pass carries the lane ' +
+           'it is actually in rather than a nominal one.');
+  else
+    L.push('; floor built from concentric insets: the outline could not be tied to a single middle, ' +
+           'so the tween was not used. Offsets ' + tp.step.toFixed(2) + 'mm apart, each walked whole ' +
+           'and ramped out onto the next over a short arc.');
+  L.push('; the climb is continuous - the pass number grows with the travel, not in steps - so there ' +
+         'is no seam and no shear line across the bottom. It starts at the tip of the middle line, ' +
+         'which puts the one step a spiral cannot avoid on the cap instead of halfway down the slot, ' +
+         'and ends on the outermost loop, which is then walked whole because its bead has to reach the ' +
+         'skin the whole way round. The whole bottom is a single line - no second path is added anywhere.');
+  if(flat)
+    L.push('; the sliver any set of passes leaves against a curved skin (' +
+           tp.leftoverMM2.toFixed(0) + 'mm^2 here) is NOT topped up: the flow is held flat, so ' +
+           'a bead cannot be swelled to cover what its neighbours missed. Close the passes up ' +
+           'if that matters, or clear the flow target and let each pass carry its own lane.');
+  else
+  L.push('; the sliver any set of passes leaves against a curved skin (' + tp.leftoverMM2.toFixed(0) +
+         'mm^2 here) is not given a path of its own: it is handed to the bead running beside it ' +
+         'as extra material, which comes out fatter and spreads into it' +
+         (tp.unfitMM2 > 1 ? '. ' + tp.unfitMM2.toFixed(0) + 'mm^2 would not fit under the ' +
+          (beadArea()*1.6).toFixed(1) + 'mm^2 ceiling on a bead and is left unfilled' : '') + '.');
   if(tp.nonplanar)
     L.push('; wall NONPLANAR: ' + tp.rings + ' rings, isolines of a field laid over the shell ' +
            'itself rather than flat cuts through it - so every ring is a whole closed curve ' +
@@ -2032,8 +2183,7 @@ function gcode(){
   else
     L.push('; wall PLANAR: one flat loop a layer from Z' + baseH().toFixed(2) +
            ' up (the base is a closed solid, so there was no rim to follow)');
-  L.push('; wall one bead, one unbroken spiral from the ' + (tp.nBase > 0 ? 'floor' : 'plate') +
-         ' to the rim - no seam, no travel');
+  L.push('; wall one bead, one unbroken spiral from the floor to the rim - no seam, no travel');
   L.push('; size ' + w.toFixed(1) + ' x ' + d.toFixed(1) + ' x ' + h.toFixed(1) +
          'mm, centred on X' + GC.originX + ' Y' + GC.originY);
   if(tp.shortBy > 0.5)
@@ -2093,14 +2243,20 @@ function gcode(){
     const seg = Math.hypot(p.x-prev.x, p.y-prev.y, p.z-prev.z);
     if(seg < 1e-4){ prev = p; continue; }
     total += seg;
-    const aHere = p.z <= bTop ? (p.a || aBase) : area;
+    /* With a flow target set, the flow IS the target - flat, floor
+       and wall alike, which is what "width/mult ignored" means on
+       the Rhino exporter's own FLOW TARGET line. The bead width and
+       the pass spacing still decide where the passes go; they stop
+       deciding how much goes down each one. Without a target, the
+       floor's passes carry the lane each is actually in. */
+    const aHere = flat ? area*fScale : (p.z <= bTop ? (p.a || aBase) : area)*fScale;
     L.push('G1 X' + PX(p).toFixed(3) + ' Y' + PY(p).toFixed(3) + ' Z' + p.z.toFixed(3) +
            ' E' + (aHere*seg).toFixed(4) + ' F' + F);
     prev = p;
   }
   L.push('; travels: ' + travels);
   L.push('M106 S0 ; fan off');
-  /* The park. A column of clay this wide will not let go of the nozzle
+  /* The park. A column this wide will not let go of the nozzle
      if the pressure is yanked out at the top, so the raise is walked
      up a millimetre at a time with the retraction dribbled off across
      the whole of it. */
@@ -2117,7 +2273,7 @@ function gcode(){
     L.push('G1 X' + pxEnd + ' Y' + pyEnd + ' Z' + (zEnd + dz*k).toFixed(3) +
            ' E-' + dE.toFixed(4) + ' F' + travelF + ' ; park raise + retract');
   L.push('END_PRINT');
-  L.push('; path length ' + total.toFixed(0) + 'mm, ' + (total*area/1000).toFixed(1) + 'cm^3');
+  L.push('; path length ' + total.toFixed(0) + 'mm, ' + (total*area*fScale/1000).toFixed(1) + 'cm^3');
   return L.join('\n') + '\n';
 }
 const fileStamp = () => {
@@ -2467,6 +2623,22 @@ function numRow(parent, label, unit, get, set, gain){
   parent.appendChild(row);
   return i;
 }
+/* A two-state switch in the inspector, laid out like a numRow so
+   the labels line up with the numbers under them. */
+function segRow(parent, label, opts, get, set){
+  const row = el('div','row');
+  row.appendChild(el('label', null, label));
+  const seg = el('div','seg');
+  for(const [lbl, val] of opts){
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = lbl;
+    b.setAttribute('aria-pressed', String(get() === val));
+    b.onclick = () => { set(val); buildPanel(); sync(); sliceSoon(); };
+    seg.appendChild(b);
+  }
+  row.appendChild(seg);
+  parent.appendChild(row);
+}
 function sect(title){
   const s = el('div','sect');
   if(title) s.appendChild(el('h2', null, title));
@@ -2570,32 +2742,16 @@ function buildPanel(){
   s3.appendChild(el('p','hint','')).id = 'h-bead';
 
   const s4 = sect('Floor');
-  {
-    /* Closed or open. The rest of the section is the floor's own settings,
-       so with no floor to set there is nothing under this but the hint. */
-    const seg = el('div','seg');
-    for(const [lbl, on] of [['Closed', true], ['Open', false]]){
-      const bt = document.createElement('button');
-      bt.type = 'button'; bt.textContent = lbl;
-      bt.setAttribute('aria-pressed', String(S.baseOn === on));
-      bt.onclick = () => {
-        if(S.baseOn === on && !S.baseAuto) return;
-        S.baseOn = on; S.baseAuto = false;
-        buildPanel(); sync(); sliceSoon();
-        say(on ? 'Floor · closed' : 'Floor · open, the wall starts on the plate');
-      };
-      seg.appendChild(bt);
-    }
-    const r = el('div','row'); r.appendChild(seg); s4.appendChild(r);
-  }
-  if(S.baseOn){
-    numRow(s4, 'Layers', '', () => Math.round(S.baseLayers),
-           v => { S.baseLayers = Math.max(1, Math.min(40, Math.round(v))); }, 0.08);
-    numRow(s4, 'Pass spacing', 'mm', () => baseGap(),
-           v => { S.baseGap = Math.max(0.5, Math.min(30, v)); }, 0.05);
-    numRow(s4, 'Corner', 'mm', () => S.baseCorner,
-           v => { S.baseCorner = Math.max(0, Math.min(20, v)); }, 0.05);
-  }
+  numRow(s4, 'Layers', '', () => Math.round(S.baseLayers),
+         v => { S.baseLayers = Math.max(1, Math.min(40, Math.round(v))); }, 0.08);
+  numRow(s4, 'Pass spacing', 'mm', () => baseGap(),
+         v => { S.baseGap = Math.max(0.5, Math.min(120, v)); }, 0.05);
+  numRow(s4, 'Corner', 'mm', () => S.baseCorner,
+         v => { S.baseCorner = Math.max(0, Math.min(20, v)); }, 0.05);
+  segRow(s4, 'Wobble', [['On', true], ['Off', false]],
+         () => !!S.wobble, v => { S.wobble = v; });
+  numRow(s4, 'Hole gap', 'mm', () => S.holeGap,
+         v => { S.holeGap = Math.max(0, Math.min(40, v)); }, 0.05);
   s4.appendChild(el('p','hint','')).id = 'h-floor';
 
   const s5 = sect('Slice');
@@ -2649,7 +2805,8 @@ function syncPanel(){
                   S.relief.toFixed(1) + ' mm.';
     t += '<br>Either way the wall moves at most ' +
          (S.reliefStep > 0 ? S.reliefStep : S.layer).toFixed(1) +
-         ' mm a layer — a layer height is 45°, which is about all clay will carry — ' +
+         ' mm a layer — a layer height across a layer is 45°, which is as far as a bead ' +
+         'will reach out over the one under it unsupported — ' +
          'and the edge is eased over ' +
          (S.soften > 0 ? S.soften : BW()*0.5).toFixed(1) + ' mm.';
     setH('h-relief', t);
@@ -2662,16 +2819,7 @@ function syncPanel(){
       'nearly flat are close in Z and lying side by side.<br>'
     : '') + 'The wall is one bead. Its centreline runs ' + (BW()/2).toFixed(1) +
        ' mm inside the skin, so the skin the sketch drew is the skin that prints.');
-  if(!S.baseOn){
-    setH('h-floor',
-      'Open \u2014 nothing is laid across the bottom. The wall starts on the plate at Z0 ' +
-      'and the bottom edge of the import is the bottom edge of the print.' +
-      (S.baseAuto
-        ? '<br>Read off the import: its lowest hole is its lowest point, so it has no bottom ' +
-          'of its own \u2014 a sleeve, a shade, a collar. Setting this by hand keeps it set.'
-        : '<br>Set by hand. A shape that does have a bottom wants Closed, or its first ring ' +
-          'prints with nothing under it.'));
-  } else {
+  {
     const st = S.path && S.path.step ? S.path.step : baseGap();
     const tw = S.path && S.path.tweenOK;
     const lo = tw ? S.path.laneTight : st, hi = tw ? S.path.laneWide : st;
@@ -2679,11 +2827,39 @@ function syncPanel(){
       (tw ? 'Passes ' + lo.toFixed(2) + '\u2013' + hi.toFixed(2) + ' mm apart'
           : 'Passes ' + st.toFixed(2) + ' mm apart') +
       (S.path ? ' (asked ' + baseGap().toFixed(1) + ')' : '') +
-      ' under a ' + BW().toFixed(1) + ' mm bead \u2014 ' + (BW()-hi).toFixed(2) + ' mm of overlap at the widest.' +
-      (S.baseGap > gapCap() ? '<br><span class="warn">Held to half a bead: wider and the middle ' +
-        'comes out wider than a bead can close.</span>' : '') +
-      (S.baseAuto ? '<br>Closed because the import has a bottom of its own \u2014 its lowest hole, ' +
-        'if it has one, is not at its lowest point. Setting this by hand keeps it set.' : '') +
+      ' under a ' + BW().toFixed(1) + ' mm bead \u2014 ' +
+      (BW()-hi >= 0 ? (BW()-hi).toFixed(2) + ' mm of overlap at the tightest.'
+                    : (hi-BW()).toFixed(2) + ' mm of open floor between them at the widest.') +
+      (hi > gapCap()
+        ? '<br><span class="warn">Wider than a bead: the passes do not touch, so the floor has ' +
+          'gaps down it and will not hold water. Say so on purpose or bring it under ' +
+          BW().toFixed(1) + ' mm.</span>'
+        : hi > gapCap()*0.97
+          ? '<br>A bead apart: the passes just touch, which closes the floor with nothing laid ' +
+            'twice. The rounded ends of a bead still leave a little between them, and that is ' +
+            'what the leftover fill below picks up.'
+          : hi > gapCap()*0.5
+            ? '<br>Wider than half a bead, which is as far as the old inset floor could go. The ' +
+              'tween has no sliver in the middle to close, so this is fine \u2014 the passes ' +
+              'still overlap by ' + (BW()-hi).toFixed(2) + ' mm.'
+            : '') +
+      (baseGap() > gapCap() + 1e-9
+        ? '<br><span class="warn">A lane ' + (baseGap()*S.layer).toFixed(1) + ' mm\u00b2 wide is ' +
+          'more than a ' + BW().toFixed(1) + ' mm bead can hold (' + laneCap().toFixed(1) +
+          ' mm\u00b2), so the extrusion is held at what the bead takes and the rest of the lane is ' +
+          'left open rather than piled into a ridge.</span>'
+        : '') +
+      (tw && S.holeGap > 0
+        ? (S.holeGap > S.path.holeMax + 0.01
+            ? '<br><span class="warn">Holes held to ' + S.path.holeMax.toFixed(2) + ' mm, not the ' +
+              S.holeGap.toFixed(1) + ' asked. A pass can only lean as far as its lane less the ' +
+              S.minGap.toFixed(1) + ' mm it must keep clear, so the widest hole a weave can open ' +
+              'here is 2\u00d7' + (S.path.laneTight||0).toFixed(2) + ' \u2212 ' + BW().toFixed(1) +
+              ' \u2212 ' + S.minGap.toFixed(1) + '. Wider needs fewer passes, not more lean.</span>'
+            : '<br>Holes ' + S.holeGap.toFixed(1) + ' mm of clear floor, round the edge and at ' +
+              'both ends of the centre slot. The widest this floor can open is ' +
+              S.path.holeMax.toFixed(2) + ' mm.')
+        : '') +
       (tw
         ? '<br>The floor is a tween, not a stack of insets. The middle is a slot exactly one ' +
           BW().toFixed(1) + ' mm bead across \u2014 the shape\u2019s own ridge, offset half a bead ' +
@@ -2693,7 +2869,7 @@ function syncPanel(){
           '<br>The ties are not all the same length, so they are cut into the same NUMBER of ' +
           'lanes rather than lanes of the same size (' + S.path.lanes + ' of them, middle line ' +
           Math.round(S.path.axisMM) + ' mm). That is the slack that lets a shape which is not an ' +
-          'offset of itself come out even, and the clay follows it: a pass carries the lane it is ' +
+          'offset of itself come out even, and the extrusion follows it: a pass carries the lane it is ' +
           'actually in.' +
           '<br>The climb starts at the tip of the middle line, so the one-lane step every spiral ' +
           'has lands on the cap rather than halfway down the slot.' +
@@ -2705,7 +2881,7 @@ function syncPanel(){
           '<br>Corners rounded to ' + S.baseCorner.toFixed(1) + ' mm.'));
   }
   setH('h-slice', S.path
-    ? (S.path.nBase > 0 ? S.path.nBase + ' floor + ' : 'open base, ') + S.path.nWall +
+    ? S.path.nBase + ' floor + ' + S.path.nWall +
       (S.path.nonplanar ? ' nonplanar rings' : ' flat layers') + ' · ' +
       S.path.path.length.toLocaleString() + ' moves' +
       (S.path.dropped ? '<br><span class="warn">' + S.path.dropped +
@@ -2855,6 +3031,22 @@ setTool('orbit');
 buildPanel();
 sync();
 requestAnimationFrame(frame);
+/* ── the sample ──────────────────────────────────────────────────
+   A planter baked into the page, so the plate opens with something
+   on it and nothing has to be dragged onto it. Dropping a file of
+   your own replaces it. If it is not there, or the fetch fails, the
+   plate just opens empty as it always did. */
+(function(){
+  fetch('sample/planter.fbx')
+    .then(function(r){ return r.ok ? r.arrayBuffer() : null; })
+    .then(function(buf){
+      if(!buf || S.objects.length) return;        // someone got there first
+      try { loadBuffer(buf, 'FIELD_planter_1.fbx'); }
+      catch(e){ console.error('sample:', e); }
+    })
+    .catch(function(){});
+})();
+
 window.IM1 = { S, A, loadBuffer, slice, gcode, G, FBXR, setView, fitView, buildSkin, skinStl, exportStl,
                 redraw(){ resize(); draw(); overlay(); rulers(); } };
 
