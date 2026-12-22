@@ -1,0 +1,52 @@
+# Malleable Send — the shop relay, as a service on the shop computer.
+#
+# This unit assumes the relay runs on the always-on shop machine, NOT on
+# the printer's own Pi — so it reaches Moonraker across the network and
+# nothing on the Ginger is touched or depended on.
+#
+#   sudo cp malleable-send.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now malleable-send
+#   journalctl -u malleable-send -f
+#
+# EDIT THREE THINGS below: User, WorkingDirectory, and SEND_TOKEN.
+# Then SEND_MOONRAKER, to wherever the Ginger answers.
+
+[Unit]
+Description=Malleable Send — G-code relay for the shop printer
+# Only the network is required. Moonraker runs on the printer, not here,
+# and the relay waits for it by itself — if the Ginger is off at boot it
+# says so on the page and connects within seconds of it coming up.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=shop
+WorkingDirectory=/opt/malleable-send
+ExecStart=/usr/bin/node /opt/malleable-send/server.mjs
+Restart=always
+RestartSec=3
+
+Environment=SEND_MACHINE=Ginger G1
+# The printer, across the shop network. Prefer a fixed address over
+# ginger.local — see "Give the printer a fixed address" in the README.
+Environment=SEND_MOONRAKER=192.168.1.50:7125
+Environment=SEND_PORT=7766
+# Replace this. Generate one with:
+#   node -e "console.log(require('crypto').randomBytes(18).toString('base64url'))"
+Environment=SEND_TOKEN=CHANGE-ME
+# Optional second token that can watch but not touch:
+# Environment=SEND_VIEW_TOKEN=CHANGE-ME-TOO
+# Set this once the Cloudflare Tunnel is in front of it:
+# Environment=SEND_TRUST_PROXY=true
+
+# The relay needs nothing but the network and its own folder.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/malleable-send
+
+[Install]
+WantedBy=multi-user.target

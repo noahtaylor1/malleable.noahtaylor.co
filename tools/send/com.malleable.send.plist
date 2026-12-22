@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Malleable Send on a macOS shop computer (a Mac mini, say).
+     The launchd equivalent of malleable-send.service.
+
+       sudo cp com.malleable.send.plist /Library/LaunchDaemons/
+       sudo chown root:wheel /Library/LaunchDaemons/com.malleable.send.plist
+       sudo launchctl load -w /Library/LaunchDaemons/com.malleable.send.plist
+       tail -f /var/log/malleable-send.log
+
+     As a LaunchDaemon it runs at boot without anyone logging in, which
+     is the point of an always-on machine. Edit the path, the token and
+     the printer's address below. `which node` tells you the first one. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>              <string>com.malleable.send</string>
+  <key>RunAtLoad</key>          <true/>
+  <key>KeepAlive</key>          <true/>
+  <key>WorkingDirectory</key>   <string>/opt/malleable-send</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/node</string>
+    <string>/opt/malleable-send/server.mjs</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>SEND_MACHINE</key>   <string>Ginger G1</string>
+    <key>SEND_MOONRAKER</key> <string>192.168.1.50:7125</string>
+    <key>SEND_PORT</key>      <string>7766</string>
+    <key>SEND_TOKEN</key>     <string>CHANGE-ME</string>
+  </dict>
+  <key>StandardOutPath</key>   <string>/var/log/malleable-send.log</string>
+  <key>StandardErrorPath</key> <string>/var/log/malleable-send.log</string>
+</dict>
+</plist>

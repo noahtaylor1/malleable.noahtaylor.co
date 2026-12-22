@@ -15,6 +15,12 @@ toolpath and hands back the object.
 `/tools/` is the Python side: `sdf_gen.py`, `build.py`, and the specs and
 rigs the CT1 page is generated from.
 
+`/tools/send/` is the other end of the chain: a small relay that runs in
+the shop and sends a finished G-code file to the Ginger over the
+network, with the machine's progress and temperatures on the same page.
+It is not served from this site — it runs beside the printer. See
+[`tools/send/README.md`](tools/send/README.md).
+
 The index page builds each preview from what the tool itself does — CT1's
 two sections are tessellated out of `tools/specs/ct1.json`, CL1 runs its
 own `vases` preset, PL1 opens on 420 × 200 × 160 at 7°.

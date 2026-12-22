@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Malleable Send — sign in</title>
+<style>
+:root{
+  --chrome:#ffffff; --chrome-2:#f4f4f4;
+  --rule:rgba(0,0,0,.16); --rule-soft:rgba(0,0,0,.08);
+  --t1:rgba(0,0,0,.92); --t2:rgba(0,0,0,.56); --t3:rgba(0,0,0,.34);
+  --alarm:#9b1c17;
+  --font:'Helvetica Neue',Helvetica,Arial,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--chrome);color:var(--t1);
+  font:13px/1.5 var(--font);-webkit-font-smoothing:antialiased;
+  display:flex;align-items:center;justify-content:center;padding:24px}
+form{width:100%;max-width:320px}
+.lockup{display:flex;align-items:baseline;gap:10px;margin-bottom:28px;color:var(--t1)}
+.lockup span{font-size:14px;font-weight:500;letter-spacing:.03em}
+h1{font-size:10px;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--t3);margin:0 0 10px}
+input{width:100%;height:34px;padding:0 10px;background:var(--chrome);color:var(--t1);
+  border:1px solid var(--rule);border-radius:0;font:13px/1 var(--font);
+  font-variant-numeric:tabular-nums;letter-spacing:.02em}
+input:focus{outline:none;border-color:var(--t1)}
+button{width:100%;height:34px;margin-top:8px;background:var(--t1);color:#fff;border:0;
+  font:10px/1 var(--font);letter-spacing:.18em;text-transform:uppercase;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+.note{margin-top:14px;font-size:11px;color:var(--t3);line-height:1.6}
+.err{margin-top:10px;font-size:11px;color:var(--alarm);min-height:16px}
+</style>
+</head>
+<body>
+<form id="f" autocomplete="on">
+  <div class="lockup">
+    <svg viewBox="638 616 724 844" width="17" height="20" fill="none" aria-hidden="true"><path d="M 700 1460 L 700 778 A 100 100 0 0 1 900 778 L 900 1298 A 100 100 0 0 0 1100 1298 L 1100 778 A 100 100 0 0 1 1300 778 L 1300 1460" stroke="currentColor" stroke-width="124"/></svg>
+    <span>Malleable Send</span>
+  </div>
+  <h1>Token</h1>
+  <input id="t" type="password" name="password" autocomplete="current-password"
+         autocapitalize="off" autocorrect="off" spellcheck="false" required>
+  <button id="go" type="submit">Sign in</button>
+  <p class="err" id="e" role="alert"></p>
+  <p class="note">This page drives a machine that moves. Keep the token off
+     shared devices, and sign out of any phone that leaves the shop.</p>
+</form>
+<script>
+const f=document.getElementById('f'),t=document.getElementById('t'),
+      go=document.getElementById('go'),e=document.getElementById('e');
+f.addEventListener('submit',async ev=>{
+  ev.preventDefault(); e.textContent=''; go.disabled=true;
+  try{
+    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({token:t.value})});
+    const j=await r.json().catch(()=>({}));
+    if(r.ok){ location.href='/'; return; }
+    e.textContent=j.error||'That did not work.';
+  }catch(err){ e.textContent='Could not reach the relay.'; }
+  go.disabled=false; t.select();
+});
+t.focus();
+</script>
+</body>
+</html>

@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#ffffff">
+<title>Malleable Send — {{MACHINE}}</title>
+<style>
+/* The same plate-and-chrome identity as the rest of Malleable:
+   achromatic, Helvetica, uppercase micro-labels, hairline rules,
+   tabular numerals. One colour is allowed into the page and only one -
+   --alarm, on a shutdown or a stop - and it never carries meaning on
+   its own; the word next to it says the same thing. */
+:root{
+  --chrome:#ffffff; --chrome-2:#f9f9f9; --chrome-3:#f1f1f1;
+  --rule:rgba(0,0,0,.16); --rule-soft:rgba(0,0,0,.08);
+  --t1:rgba(0,0,0,.92); --t2:rgba(0,0,0,.56); --t3:rgba(0,0,0,.34);
+  --t4:rgba(0,0,0,.18);
+  --alarm:#9b1c17;
+  --font:'Helvetica Neue',Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --nav-h:56px;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;padding-top:var(--nav-h);background:var(--chrome);color:var(--t1);
+  font:13px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+
+/* ── nav, as the tools wear it ─────────────────────────────────── */
+.site-nav{position:fixed;top:0;left:0;right:0;height:var(--nav-h);z-index:30;
+  display:flex;align-items:center;justify-content:space-between;padding:0 24px;
+  background:var(--chrome);border-bottom:1px solid var(--rule)}
+.site-nav a{color:var(--t1);text-decoration:none;transition:color .15s var(--ease)}
+.site-nav a:hover{color:var(--t3)}
+.nav-logo{font-size:14px;font-weight:500;letter-spacing:.03em;
+  display:inline-flex;align-items:baseline;gap:10px}
+.nav-right{display:flex;align-items:center;gap:18px;font-size:10px;
+  letter-spacing:.18em;text-transform:uppercase;color:var(--t3)}
+.nav-right button{background:none;border:0;padding:0;cursor:pointer;color:var(--t3);
+  font:inherit;letter-spacing:.18em;text-transform:uppercase}
+.nav-right button:hover{color:var(--t1)}
+
+/* ── the shell ─────────────────────────────────────────────────── */
+#app{display:grid;height:100%;
+  grid-template-columns:300px minmax(0,1fr) 340px;
+  grid-template-rows:34px auto minmax(0,1fr)}
+#strip{grid-column:1/4;grid-row:1}
+#banner{grid-column:1/4;grid-row:2}
+#colA{grid-column:1;grid-row:3;border-right:1px solid var(--rule)}
+#colB{grid-column:2;grid-row:3}
+#colC{grid-column:3;grid-row:3;border-left:1px solid var(--rule);display:flex;flex-direction:column}
+.col{overflow-y:auto;overflow-x:hidden}
+
+/* ── the status strip ──────────────────────────────────────────── */
+#strip{display:flex;align-items:center;gap:0;padding:0 12px;overflow-x:auto;
+  background:var(--chrome);border-bottom:1px solid var(--rule);scrollbar-width:none}
+#strip::-webkit-scrollbar{display:none}
+#strip .cell{display:flex;align-items:baseline;gap:7px;flex:0 0 auto;
+  padding-right:14px;margin-right:14px;border-right:1px solid var(--rule-soft);white-space:nowrap}
+#strip .cell:last-child{border-right:0}
+#strip .k{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--t3)}
+#strip .v{font-size:12px;font-variant-numeric:tabular-nums}
+#strip .tname{font-weight:500;letter-spacing:.18em;text-transform:uppercase;font-size:10px;
+  min-width:96px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--t1);flex:none;
+  transform:translateY(-1px);display:inline-block}
+.dot.hollow{background:none;box-shadow:inset 0 0 0 1px var(--t3)}
+.dot.alarm{background:var(--alarm)}
+.alarm-text{color:var(--alarm)}
+
+/* ── sections ──────────────────────────────────────────────────── */
+.sec{border-bottom:1px solid var(--rule)}
+.sec > h2{margin:0;padding:11px 14px 9px;font-size:10px;font-weight:500;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--t3);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sec > h2 .sub{letter-spacing:.02em;text-transform:none;font-size:11px;color:var(--t4)}
+.body{padding:0 14px 14px}
+
+/* ── buttons ───────────────────────────────────────────────────── */
+.btn{height:30px;padding:0 12px;background:var(--chrome);color:var(--t1);
+  border:1px solid var(--rule);cursor:pointer;font-size:10px;letter-spacing:.14em;
+  text-transform:uppercase;white-space:nowrap;transition:background .12s var(--ease),border-color .12s var(--ease)}
+.btn:hover:not(:disabled){background:var(--chrome-3);border-color:var(--t3)}
+.btn:disabled{opacity:.32;cursor:default}
+.btn.solid{background:var(--t1);color:#fff;border-color:var(--t1)}
+.btn.solid:hover:not(:disabled){background:#000}
+.btn.danger{color:var(--alarm);border-color:rgba(155,28,23,.4)}
+.btn.danger:hover:not(:disabled){background:#fbf3f2;border-color:var(--alarm)}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.row.tight{gap:4px}
+
+/* ── send ──────────────────────────────────────────────────────── */
+#drop{border:1px dashed var(--rule);background:var(--chrome-2);padding:22px 14px;
+  text-align:center;cursor:pointer;transition:border-color .12s var(--ease),background .12s var(--ease)}
+#drop:hover,#drop.over{border-color:var(--t1);background:var(--chrome-3)}
+#drop .big{font-size:12px;letter-spacing:.02em}
+#drop .small{font-size:11px;color:var(--t3);margin-top:4px}
+#picked{margin-top:10px;font-size:11px;display:none}
+#picked .fn{font-variant-numeric:tabular-nums;word-break:break-all;line-height:1.45}
+#picked .meta{color:var(--t3);margin-top:2px}
+.bar{height:2px;background:var(--rule-soft);margin-top:9px;overflow:hidden}
+.bar > i{display:block;height:100%;background:var(--t1);width:0;transition:width .2s linear}
+#sendmsg{margin-top:9px;font-size:11px;min-height:16px;color:var(--t2);line-height:1.5}
+
+/* ── files on the machine ──────────────────────────────────────── */
+.files{list-style:none;margin:0;padding:0;font-size:11px}
+.files li{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--rule-soft)}
+.files li:first-child{border-top:0}
+.files .fn{flex:1;min-width:0;word-break:break-all;line-height:1.4}
+.files .sz{color:var(--t3);font-variant-numeric:tabular-nums;flex:none}
+.files .go{flex:none;background:none;border:0;cursor:pointer;color:var(--t3);
+  font-size:10px;letter-spacing:.14em;text-transform:uppercase;padding:2px 0}
+.files .go:hover{color:var(--t1)}
+.files .cur{font-weight:500}
+.empty{font-size:11px;color:var(--t3);padding:4px 0}
+
+/* ── the job ───────────────────────────────────────────────────── */
+#job .hero{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+#job .pct{font-size:40px;line-height:1;font-weight:400;font-variant-numeric:tabular-nums;
+  letter-spacing:-.02em}
+#job .state{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--t3);
+  display:flex;align-items:center;gap:7px}
+#job .fn{font-size:12px;margin-top:8px;word-break:break-all;line-height:1.45;color:var(--t2)}
+#job .meter{height:3px;background:var(--rule-soft);margin:12px 0 0;overflow:hidden}
+#job .meter > i{display:block;height:100%;background:var(--t1);width:0;transition:width .4s var(--ease)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:1px;
+  margin-top:14px;background:var(--chrome)}
+.facts > div{background:var(--chrome);padding:9px 10px;box-shadow:0 0 0 1px var(--rule-soft)}
+.facts .k{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--t3);
+  display:block;margin-bottom:3px}
+.facts .v{font-size:14px;font-variant-numeric:tabular-nums}
+.facts .v small{font-size:11px;color:var(--t3)}
+
+/* ── heaters, one small multiple each ──────────────────────────── */
+.heats{display:grid;grid-template-columns:repeat(auto-fit,minmax(176px,1fr));gap:1px;
+  background:var(--chrome)}
+.heat{background:var(--chrome);padding:11px 12px 10px;min-width:0;box-shadow:0 0 0 1px var(--rule-soft)}
+.heat .lab{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--t3);
+  display:flex;align-items:center;justify-content:space-between;gap:6px}
+.heat .lab .st{letter-spacing:.14em}
+.heat .now{font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums;margin-top:5px;
+  letter-spacing:-.01em}
+.heat .now .deg{font-size:13px;color:var(--t3);margin-left:1px}
+.heat .tgt{font-size:11px;color:var(--t3);font-variant-numeric:tabular-nums;min-height:17px}
+.heat canvas{display:block;width:100%;height:40px;margin-top:6px;cursor:crosshair}
+.heat .set{display:flex;gap:4px;margin-top:8px}
+.heat .set input{width:100%;min-width:0;height:26px;padding:0 7px;background:var(--chrome);
+  border:1px solid var(--rule);border-radius:0;font-size:12px;font-variant-numeric:tabular-nums}
+.heat .set input:focus{outline:none;border-color:var(--t1)}
+.heat .set .btn{height:26px;padding:0 9px}
+
+/* ── the terminal ──────────────────────────────────────────────── */
+#colC h2{flex:none}
+#scroll{flex:1;overflow-y:auto;padding:0 14px 10px;font:11px/1.6 var(--mono);
+  overflow-wrap:anywhere}
+#scroll .ln{display:flex;gap:7px}
+#scroll .ln .g{color:var(--t4);flex:none;user-select:none;width:9px;text-align:center}
+#scroll .tx{color:var(--t1)}
+#scroll .rx{color:var(--t2)}
+#scroll .sys{color:var(--t3);font-style:italic}
+#scroll .err{color:var(--alarm)}
+#term{flex:none;border-top:1px solid var(--rule);display:flex;align-items:stretch}
+#term input{flex:1;min-width:0;height:36px;padding:0 12px;background:var(--chrome);border:0;
+  font:12px/1 var(--mono);letter-spacing:.02em}
+#term input:focus{outline:none;background:var(--chrome-2)}
+#term button{flex:none;width:52px;border:0;border-left:1px solid var(--rule);
+  background:var(--chrome);cursor:pointer;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--t3)}
+#term button:hover{background:var(--chrome-3);color:var(--t1)}
+.macros{display:flex;gap:4px;flex-wrap:wrap;padding:0 14px 12px}
+.macros .btn{height:26px;padding:0 9px;font-size:10px}
+
+/* ── a banner for the states that stop work ────────────────────── */
+#banner{display:none;align-items:center;gap:10px;padding:9px 14px;
+  background:#fbf3f2;border-bottom:1px solid rgba(155,28,23,.3);color:var(--alarm);font-size:12px}
+#banner.on{display:flex}
+#banner .btn{margin-left:auto}
+
+.ro{font-size:11px;color:var(--t3);padding:10px 14px;border-bottom:1px solid var(--rule-soft)}
+
+/* ── narrow: one column, the machine first ─────────────────────── */
+/* Narrow, which in the shop means a phone: one column, and the
+   machine comes first. An operator opening this on the way back from
+   the kiln wants to know what it is doing, not to send it something. */
+@media (max-width:1040px){
+  body{overflow:auto}
+  #app{display:flex;flex-direction:column;height:auto}
+  #colA,#colB,#colC{border:0}
+  .col{overflow:visible}
+  #strip{position:sticky;top:var(--nav-h);z-index:20;order:0}
+  #banner{order:1}
+  #colB{order:2}
+  #colA{order:3;border-top:1px solid var(--rule)}
+  #colC{order:4;border-top:1px solid var(--rule)}
+  #scroll{max-height:40vh;min-height:120px}
+}
+@media (max-width:700px){
+  .site-nav{padding:0 16px}
+  .nav-right .hide-s{display:none}
+  #job .pct{font-size:34px}
+}
+</style>
+</head>
+<body data-role="{{ROLE}}">
+
+<nav class="site-nav">
+  <a href="/" class="nav-logo" aria-label="Malleable Send"><svg viewBox="638 616 724 844" width="17" height="20" fill="none" aria-hidden="true"><path d="M 700 1460 L 700 778 A 100 100 0 0 1 900 778 L 900 1298 A 100 100 0 0 0 1100 1298 L 1100 778 A 100 100 0 0 1 1300 778 L 1300 1460" stroke="currentColor" stroke-width="124"/></svg><span>Send</span></a>
+  <div class="nav-right">
+    <span class="hide-s" id="navmachine">{{MACHINE}}</span>
+    <span id="navrole"></span>
+    <button type="button" id="signout">Sign out</button>
+  </div>
+</nav>
+
+<div id="app">
+
+  <div id="strip">
+    <div class="cell"><span class="tname" id="machine">{{MACHINE}}</span></div>
+    <div class="cell"><span class="k">Relay</span><span class="v" id="s-link">—</span></div>
+    <div class="cell"><span class="k">Klipper</span><span class="v" id="s-klippy">—</span></div>
+    <div class="cell"><span class="k">State</span><span class="v" id="s-state">—</span></div>
+    <div class="cell"><span class="k">Position</span><span class="v" id="s-pos">—</span></div>
+    <div class="cell"><span class="k">Flow</span><span class="v" id="s-flow">—</span></div>
+  </div>
+
+  <div id="banner"><span id="banner-text"></span></div>
+
+  <!-- A · what goes to the machine ------------------------------- -->
+  <div class="col" id="colA">
+    <section class="sec">
+      <h2>Send a file</h2>
+      <div class="body">
+        <div id="drop" tabindex="0" role="button" aria-label="Choose a G-code file">
+          <div class="big">Drop G-code here</div>
+          <div class="small">or tap to choose</div>
+        </div>
+        <input type="file" id="file" accept=".gcode,.gco,.g,.nc,.ufp" hidden>
+        <div id="picked">
+          <div class="fn" id="pick-name"></div>
+          <div class="meta" id="pick-meta"></div>
+          <div class="bar"><i id="upbar"></i></div>
+        </div>
+        <div id="sendmsg" role="status"></div>
+        <div class="row" style="margin-top:4px">
+          <button class="btn op" id="btn-upload" disabled>Upload</button>
+          <button class="btn solid op" id="btn-uploadprint" disabled>Upload &amp; print</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <h2>On the machine <span class="sub" id="files-n"></span></h2>
+      <div class="body">
+        <ul class="files" id="files"></ul>
+        <div class="empty" id="files-empty">Nothing yet.</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- B · what the machine is doing ------------------------------ -->
+  <div class="col" id="colB">
+    <section class="sec" id="job">
+      <h2>Job</h2>
+      <div class="body">
+        <div class="hero">
+          <div class="pct" id="j-pct">—</div>
+          <div class="state"><span class="dot hollow" id="j-dot"></span><span id="j-state">idle</span></div>
+        </div>
+        <div class="fn" id="j-file">No file loaded.</div>
+        <div class="meter"><i id="j-meter"></i></div>
+        <div class="facts">
+          <div><span class="k">Elapsed</span><span class="v" id="j-elapsed">—</span></div>
+          <div><span class="k">Remaining</span><span class="v" id="j-left">—</span></div>
+          <div><span class="k">Layer</span><span class="v" id="j-layer">—</span></div>
+          <div><span class="k">Height</span><span class="v" id="j-z">—</span></div>
+          <div><span class="k" id="j-usedk">Paste</span><span class="v" id="j-used">—</span></div>
+          <div><span class="k">Speed</span><span class="v" id="j-speed">—</span></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn op" id="btn-pause">Pause</button>
+          <button class="btn op" id="btn-resume">Resume</button>
+          <button class="btn danger op" id="btn-cancel">Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <h2>Temperatures <span class="sub" id="heat-sub"></span></h2>
+      <div class="body"><div class="heats" id="heats"></div></div>
+    </section>
+  </div>
+
+  <!-- C · the terminal ------------------------------------------- -->
+  <div id="colC">
+    <h2 class="sec" style="border-bottom:1px solid var(--rule);margin:0;padding:11px 14px 9px;
+        font-size:10px;font-weight:500;letter-spacing:.18em;text-transform:uppercase;color:var(--t3)">Terminal</h2>
+    <div id="scroll" aria-live="polite"></div>
+    <div class="macros">
+      <button class="btn op" data-g="G28">Home</button>
+      <button class="btn op" data-g="M114">Position</button>
+      <button class="btn op" data-g="M105">Temps</button>
+      <button class="btn op" data-g="TURN_OFF_HEATERS">Heaters off</button>
+      <button class="btn op" data-g="M84">Motors off</button>
+      <button class="btn danger op" id="btn-estop">Stop</button>
+    </div>
+    <div id="term">
+      <input id="cmd" placeholder="G-code…" autocomplete="off" autocapitalize="characters"
+             autocorrect="off" spellcheck="false" aria-label="Send a G-code command">
+      <button type="button" id="btn-send">Send</button>
+    </div>
+  </div>
+
+</div>
+<script src="app.js?v=1"></script>
+</body>
+</html>
