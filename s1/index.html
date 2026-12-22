@@ -247,6 +247,17 @@ const S = {
   tx:0, ty:0, tz:5, scale:52,
   az:0, el:0,                      // the elevation is home; a tilt springs back to it
   bead:5, spread:6, layer:2.5, lap:0.5,   // mm - the Ginger's nozzle, what it lays, how tall
+  /* How much plastic a second the extruder is asked for. Not the
+     machine's limit - GC.maxVol is that - but the figure the operator
+     dialled in to get the bead he wanted, and the one every E in the
+     file is worked back from. 0 goes back to driving the file at a
+     speed, the bead whatever the geometry asks for. */
+  flow:60,
+  /* Where the nozzle sits for the very first lap, off the plate. 0
+     leaves it where the geometry puts it, a layer up. Lower and the
+     first bead is squashed in; the laps above keep their spacing and
+     the whole shelf comes with it. */
+  baseZ:0,
   depth:110,                       // mm off the wall, which is the print height
   blend:7, corner:16,              // mm
   inlet:0,                         // mm - air at the stop; zero and the two beads touch
@@ -294,7 +305,7 @@ function say(t){
    Two beads, overlapped, is the wall. Everything else follows from it:
    the stroke you draw with, where the two passes run, and how far the
    toolpath sits inside the edge you see.                            */
-/* The opening is 5mm but the clay slumps on the way down, so what
+/* The opening is 5mm but the melt spreads on the way down, so what
    lands is 6mm across. Every distance here - how wide the stroke is,
    where the two passes run, how far the path sits inside the edge you
    drew - is a distance between laid beads, so all of them are measured
@@ -2186,12 +2197,25 @@ const lineArea = (w) => w*S.layer - S.layer*S.layer*(1 - Math.PI/4);
 const passArea = () => lineArea(strokeMM())/2;
 /* Speed first, with a volume ceiling. The machine runs the bead at a
    set millimetres a second and is only slowed where that would ask
-   the extruder for more clay a second than it will give. */
+   the extruder for more a second than it will give.
+
+   Unless a flow is set, and then it is the other way round: the
+   geometry says where to go, the flow says how much to put down
+   getting there, and every E is scaled so the figure the extruder
+   sees comes out at that many mm^3 a second. */
+const flowScale = () => {
+  if(!(S.flow > 0)) return 1;
+  const want = passArea()*GC.speed;
+  return want > 1e-9 ? S.flow/want : 1;
+};
+/* The plate is at Z0 and the first lap is laid a layer up, so baseZ
+   moves it and the laps above come along, keeping their spacing. */
+const zLift = () => (S.baseZ > 0 ? S.baseZ - S.layer : 0);
 const printFeed = () => {
-  const a = Math.max(passArea(), 1e-6);
+  const a = Math.max(passArea(), 1e-6)*flowScale();
   return Math.max(30, Math.round(60*Math.min(GC.speed, GC.maxVol/a)));
 };
-const volRate = (f) => passArea()*f/60;
+const volRate = (f) => passArea()*flowScale()*f/60;
 
 /* Closest the path comes to itself, counting only stretches it left
    a while ago. Two passes of a wall sit a bead's overlap apart and
@@ -2269,14 +2293,16 @@ function ribbonToolpath(o, plain){
       path.push({ x:loop[i][0], y:loop[i][1], z:z0 + layerU*(acc/L) });
     }
   }
-  return { path, loop, top:laps*layerU, laps, bridges:st.bridges,
+  const lift = zLift()*MM;
+  if(lift !== 0) for(const q of path) q.z += lift;
+  return { path, loop, top:laps*layerU + lift, laps, bridges:st.bridges,
            inlets:(o.inlets||[]).length, loops:loops.length, len:L };
 }
 /* ── the Ginger ────────────────────────────────────────────
    Klipper, not Marlin. The print is bracketed by START_PRINT and
    END_PRINT macros, the barrel has three heated zones, and E is a
    volume: EXTRUDER_ROTATION_VOLUME makes E1 one cubic millimetre of
-   clay rather than a millimetre of filament, which is why the pass
+   plastic rather than a millimetre of filament, which is why the pass
    area below can be written straight into E. Every number is read off
    a shelf this machine actually printed. */
 const GC = {
@@ -2320,7 +2346,7 @@ function ribbonGcode(o, idx){
      where a single piece belongs. */
   const cx=(x0+x1)/2, cy=(y0+y1)/2;
   const PX = p => GC.originX + mm(p.x - cx), PY = p => GC.originY + mm(p.y - cy);
-  const area = passArea(), F = printFeed();
+  const area = passArea()*flowScale(), F = printFeed();
   const w = mm(x1-x0)+BW(), d = mm(y1-y0)+BW(), h = mm(tp.top);
   const L = [];
   L.push('; Malleable S1 - ribbon shelf ' + (idx+1) + ' of ' + S.ribs.length);
@@ -2334,6 +2360,11 @@ function ribbonGcode(o, idx){
        + lineArea(strokeMM()).toFixed(3) + 'mm^2 so each pass is ' + area.toFixed(3)
        + 'mm^2 at ' + (F/60).toFixed(1) + 'mm/s -> ' + volRate(F).toFixed(1)
        + 'mm^3/s of a ' + GC.maxVol.toFixed(1) + 'mm^3/s ceiling');
+  if(S.flow > 0)
+    L.push('; FLOW ' + S.flow.toFixed(1) + 'mm^3/s at ' + GC.speed.toFixed(1)
+         + 'mm/s, so E is the geometric area x ' + flowScale().toFixed(4));
+  L.push('; first lap held at Z' + (S.baseZ > 0 ? S.baseZ : S.layer).toFixed(3)
+       + ' off the plate' + (S.baseZ > 0 ? ', the stack with it' : ' (where the geometry puts it)'));
   L.push('; ' + tp.laps + ' laps, lap length ' + mm(tp.len).toFixed(0) + 'mm, footprint '
        + w.toFixed(1) + ' x ' + d.toFixed(1) + 'mm, shelf projects ' + h.toFixed(1) + 'mm off the wall');
   if(tp.inlets) L.push('; the drawing closes ' + tp.inlets + ' void' + (tp.inlets>1?'s':'')
@@ -2647,6 +2678,20 @@ function buildPanel(){
 
   if(!PANEL_FULL){
     const e = sect('Export');
+    /* The two the machine is actually tuned on, kept out where the
+       pared-back panel can reach them: how much goes down, and how
+       hard the first lap is pressed into the plate. */
+    /* The figures go in the sliders' own readouts, not in a hint under
+       them: a hint is written once when the panel is built, so it would
+       still be quoting the flow you had before you moved the slider. */
+    slider(e,'Flow',0,200,1, ()=>S.flow, v=>{S.flow=Math.round(v);},
+      v=>v <= 0 ? 'off \u2014 driven at ' + GC.speed.toFixed(1) + 'mm/s'
+                : Math.round(v)+'mm\u00B3/s \u00b7 area \u00d7 ' + flowScale().toFixed(3)
+                  + ' \u00b7 F' + printFeed());
+    slider(e,'First layer Z',0,8,0.05, ()=>S.baseZ, v=>{S.baseZ=v;},
+      v=>v > 0 ? v.toFixed(2)+'mm off the plate \u00b7 stack '
+                 + (zLift() < 0 ? Math.abs(zLift()).toFixed(2)+'mm lower' : zLift() > 0 ? zLift().toFixed(2)+'mm higher' : 'as drawn')
+               : S.layer.toFixed(2)+'mm, where the geometry puts it');
     button(e, 'GCODE', exportGcode);
     finishSection();
     return;
@@ -2698,6 +2743,10 @@ function buildPanel(){
     v=>BW().toFixed(1)+'mm \u00B7 '+lineArea(BW()).toFixed(2)+'mm\u00B2');
   slider(c,'Layer',0.4,6,0.05, ()=>S.layer, v=>{S.layer=v;}, v=>v.toFixed(2)+'mm');
   slider(c,'Overlap',0,2,0.05, ()=>S.lap, v=>{S.lap=v; markAll();}, v=>v.toFixed(2)+'mm');
+  slider(c,'Flow',0,200,1, ()=>S.flow, v=>{S.flow=Math.round(v);},
+    v=>v <= 0 ? 'off \u2014 driven at a speed' : Math.round(v)+'mm\u00B3/s commanded');
+  slider(c,'First layer Z',0,8,0.05, ()=>S.baseZ, v=>{S.baseZ=v;},
+    v=>v > 0 ? v.toFixed(2)+'mm off the plate' : 'a layer up, where the geometry puts it');
   c.appendChild(el('div','hint','Stroke ' + strokeMM().toFixed(1) + 'mm · two passes at ±'
     + (passOff()/MM).toFixed(2) + 'mm · ' + passArea().toFixed(2) + 'mm² each · F' + printFeed()));
 

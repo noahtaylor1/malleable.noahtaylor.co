@@ -241,8 +241,8 @@ const S = {
   persp:false, fov:0.61, ty:5,
   dia:12, len:24, h:9,
   tt:0.12, bt:0.42, belly:0.62,        // slight top taper, heavier base taper
-  /* The Ginger through a 5 mm nozzle. The opening is 5 mm but clay
-     slumps on the way down, so the bead that actually lands is 6 mm
+  /* The Ginger through a 5 mm nozzle. The opening is 5 mm but the melt
+     spreads on the way down, so the bead that actually lands is 6 mm
      wide and 2.5 mm tall. Every distance that decides where material
      ends up - the inset of the wall centreline, the thickness of the
      shell, the volume a pass carries, the clearance to the next pot -
@@ -251,6 +251,12 @@ const S = {
      base is a whole number of layers so the spiral can start flat. */
   beadW:5, beadH:2.5, beadSpread:6, relief:0.4, wallBeads:1, baseLayers:1, baseGap:2.5,
   baseZ:2.0,                           // the first layer is held 2mm off the plate
+  /* How much plastic a second the extruder is asked for. Not the
+     machine's limit - GC.maxVol is that - but the figure the operator
+     dialled in to get the bead he wanted, and the one every E in the
+     file is worked back from. 0 goes back to driving the file at a
+     speed, the bead whatever the geometry asks for. */
+  flow:60,
   pitch:2.5/10, shade:7, tone:0.46, ambient:0.22, gap:0.5, fillet:3.0, air:true, stopSink:true, oneWall:true, edges:false, hollow:true, wall:6/10,
   section:false, secX:0,
   grid:false, module:6, snap:false, invert:false,
@@ -293,9 +299,9 @@ function say(t){
    the corner actually has. */
 const FILLET = () => S.fillet*MM/0.604;
 /* The width the bead actually lands at, which is the only width worth
-   measuring with. A 5 mm nozzle pushing clay leaves a bead wider than
+   measuring with. A 5 mm nozzle pushing melt leaves a bead wider than
    its opening, and a centreline inset by half the nozzle would put half
-   a millimetre of clay outside the surface it was meant to stop at -
+   a millimetre of plastic outside the surface it was meant to stop at -
    two of those facing each other across a gap is a millimetre the gap
    does not have. Nothing below reads S.beadW on its own. */
 const BW = () => Math.max(S.beadW, S.beadSpread);
@@ -1558,7 +1564,7 @@ function planSVG(){
    the bead and for the XY travel both, 33.3mm/s on the z-hop, 500 print
    accel against 1000 for travel, square corner velocity 3, pressure
    advance 0.30 smoothed over half a second, and the two rotation
-   distances that make an E of 1 mean one cubic millimetre of clay
+   distances that make an E of 1 mean one cubic millimetre of plastic
    instead of one millimetre of filament. */
 const GC = {
   bedTemp:75, zoneTemp:190,            // bed, and all three barrel zones
@@ -1571,7 +1577,7 @@ const GC = {
   zhop:1.50, retractF:9000,
   retract:30, unretract:40,            // mm^3, a fixed prime, not material-derived
   purgeLayer:2, purgePark:10000, purgeLength:500, purgeSpeed:400, purgeQty:5000,
-  /* The park. A column of clay this wide will not let go of the nozzle
+  /* The park. A column this wide will not let go of the nozzle
      if the pressure is yanked out at the top, so the raise is walked up
      a millimetre at a time and the retraction is dribbled off across
      the whole of it - the same hundred millimetres the shelf file took
@@ -1587,7 +1593,7 @@ const beadArea = () => lineArea(BW());
    it with 3.5mm of overlap and the floor closes with no seam between
    passes - and a pass therefore carries only the material that spacing
    holds, not a whole bead's worth. Extruding a full bead at that pitch
-   would put nearly two and a half times the clay into the same floor
+   would put nearly two and a half times the plastic into the same floor
    and lift the nozzle off it. A packed pass is also a plain rectangle
    rather than a bead with round sides: its neighbours are pressed
    against it, so the round ends that lineArea subtracts are not there.
@@ -1598,10 +1604,21 @@ const baseArea = () => baseGap()*S.beadH;
    the geometry asks for and the feed is simply the print speed - unless
    that bead at that speed would ask the extruder for more volume a
    second than it can push, and then the feed drops to whatever keeps it
-   under the ceiling. */
-const volRate = (f) => Math.max(beadArea(), baseArea())*f/60;
+   under the ceiling.
+
+   Unless a flow is set, and then it is the other way round: the geometry
+   says where to go, the flow says how much to put down getting there,
+   and every E is scaled so the number the extruder sees comes out at
+   that many mm^3 a second. The same figure for the base as for the
+   wall, so the rate does not step when the spiral leaves the floor. */
+const flowScale = () => {
+  if(!(S.flow > 0)) return 1;
+  const want = beadArea()*GC.speed;
+  return want > 1e-9 ? S.flow/want : 1;
+};
+const volRate = (f) => Math.max(beadArea(), baseArea())*flowScale()*f/60;
 const printFeed = () => {
-  const a = Math.max(beadArea(), baseArea(), 1e-6);
+  const a = Math.max(beadArea(), baseArea(), 1e-6)*flowScale();
   return Math.max(30, Math.round(60*Math.min(GC.speed, GC.maxVol/a)));
 };
 
@@ -1704,7 +1721,7 @@ function startAt(loop, pt){
    is a slot a millimetre across and the length of the pot; a circle's
    is a dot. Walking round one of those lays its two sides a
    millimetre apart where they were meant to be a spacing apart, which
-   is twice the clay in the one lane that needed it least - the ridge
+   is twice the plastic in the one lane that needed it least - the ridge
    down the middle of a pill floor, the blob at the eye of a circle.
    So where a contour is thinner than the spacing, take its centreline
    and lay that once instead: project onto the contour's own long axis,
@@ -1832,7 +1849,7 @@ function potToolpath(o){
      empty. Stepping in from the edge by a fixed spacing and stopping
      when the contours run out leaves whatever is left over as one wide
      lane down the middle - 3.75mm where every other lane is 2.5 - and
-     a lane half again too wide gets two thirds of the clay it needs,
+     a lane half again too wide gets two thirds of the plastic it needs,
      which is the groove along the axis of a pill floor. Divide the
      depth exactly instead: the passes come out a shade closer together
      than asked and the last one lands on the middle. */
@@ -1869,7 +1886,7 @@ function potToolpath(o){
   const depth = Math.max(0, deepest - half);
   const nPass = Math.max(1, Math.ceil(depth/gap + 0.5));
   const dStep = depth/(nPass - 0.5) || gap;
-  /* A pass carries the clay for the lane it is alone in, which is now
+  /* A pass carries the plastic for the lane it is alone in, which is now
      the spacing the passes actually came out at. */
   const aPass = Math.min(beadArea(), (dStep/MM)*S.beadH);
   const rings = [];
@@ -1881,7 +1898,7 @@ function potToolpath(o){
     for(const l of ls){ const c = spine(l, dStep); if(c) keep.push(c); }
     if(!keep.length) break;
     /* A centreline is alone in the strip the two sides it replaced used
-       to share, so it carries that strip's clay rather than one lane's:
+       to share, so it carries that strip's plastic rather than one lane's:
        the width between the passes either side of it, less the half a
        spacing each of those already owns, and never more than one bead
        can hold. */
@@ -1909,7 +1926,7 @@ function potToolpath(o){
     const here = rings[r], next = r > 0 ? rings[r-1] : null;
     /* The innermost turn has nothing inside it: the floor its own
        contour encloses is floor no other pass will ever reach. So it
-       carries its lane's clay plus that whole enclosed area's worth,
+       carries its lane's plastic plus that whole enclosed area's worth,
        spread along its length - which for a pill is the slot down the
        axis and for a circle the small disc at the eye, each getting
        exactly what it needs instead of a guessed multiple. */
@@ -1984,6 +2001,7 @@ function potGcode(o, idx){
   const cx = (x0+x1)/2, cz = (z0+z1)/2;
   const PX = p => GC.originX + mm(p.x - cx), PY = p => GC.originY + mm(p.z - cz);
   const area = beadArea(), aBase = baseArea(), F = printFeed(), layerMM = S.beadH;
+  const fScale = flowScale();
   const bTop = baseH() + 1e-9;
   const w = mm(x1-x0), d = mm(z1-z0), h = mm(tp.top);
   const L = [];
@@ -2008,6 +2026,9 @@ function potGcode(o, idx){
      one divided down so it covers the floor a whole number of times. */
   const bStep = tp.step || baseGap(), bPass = tp.pass || aBase;
   L.push('; base '+Math.max(1,Math.round(S.baseLayers))+' layer, concentric passes '+bStep.toFixed(2)+'mm apart (asked '+baseGap().toFixed(1)+', divided to close the middle) under a '+BW().toFixed(1)+'mm bead = '+(BW()-bStep).toFixed(2)+'mm of overlap, '+bPass.toFixed(3)+'mm^2 a pass');
+  if(S.flow > 0)
+    L.push('; FLOW '+S.flow.toFixed(1)+'mm^3/s at '+GC.speed.toFixed(1)+'mm/s, flat - base and wall alike, '
+           +'so E is the geometric area x '+fScale.toFixed(4));
   L.push('; first layer held at Z'+S.baseZ.toFixed(3)+' off the plate, wall layers '+layerMM.toFixed(2)+'mm from Z'+(baseH()/MM).toFixed(3)+' up');
   L.push('; wall '+Math.max(1,Math.round(S.wallBeads))+' bead, '+(S.tol/MM).toFixed(1)+'mm of air to the next pot (bead edge to bead edge), size '+w.toFixed(1)+' x '+d.toFixed(1)+' x '+h.toFixed(1)+'mm');
   if(w > BUILD || d > BUILD || h > BUILD) L.push('; WARNING: this pot is outside the '+BUILD+'mm design envelope');
@@ -2072,7 +2093,7 @@ function potGcode(o, idx){
        carry only the volume that spacing holds - spacing times layer,
        the floor they have to fill - while the wall carries a whole free
        bead. */
-    const aHere = p.y <= bTop ? (p.a || aBase) : area;
+    const aHere = (S.flow > 0 ? area : (p.y <= bTop ? (p.a || aBase) : area))*fScale;
     L.push('G1 X'+PX(p).toFixed(3)+' Y'+PY(p).toFixed(3)+' Z'+mm(p.y).toFixed(3)+' E'+(aHere*seg).toFixed(4)+' F'+F);
     prev = p;
   }
@@ -2464,6 +2485,8 @@ function buildPanel(){
   slider(s6,'Trace',180,1200,20, ()=>S.traceRes, v=>{S.traceRes=Math.round(v);}, v=>Math.round(v));
   slider(s6,'First layer Z',0,8,.1, ()=>S.baseZ, v=>{S.baseZ=v;},
     v=>v.toFixed(2)+'mm off the plate');
+  slider(s6,'Flow',0,200,1, ()=>S.flow, v=>{S.flow=Math.round(v);},
+    v=>v <= 0 ? 'off \u2014 driven at a speed' : Math.round(v)+'mm\u00B3/s commanded');
   slider(s6,'Speed',1,40,.5, ()=>GC.speed, v=>{GC.speed=v;},
     v=>(printFeed()/60).toFixed(1)+'mm/s \u00B7 F'+printFeed()+' \u00B7 '+volRate(printFeed()).toFixed(0)+'mm\u00B3/s');
   slider(s6,'Max volume',20,400,10, ()=>GC.maxVol, v=>{GC.maxVol=Math.round(v);},

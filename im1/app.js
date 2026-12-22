@@ -89,6 +89,18 @@ const S = {
   /* the operator's setup: a 5mm nozzle laying a 7mm bead at a 2.5mm
      layer, passes 7mm apart, 11mm/s, 42.5mm^3/s */
   bead:5, spread:7, layer:2.5, baseLayers:1, baseGap:0,  // 0 = a bead apart
+  /* How much plastic a second the extruder is asked for. Not a
+     machine limit - GC.maxVol is that - but the figure the operator
+     dialled in to get the bead he wanted, and the one every feedrate
+     in the file is worked back from. Set it to 0 and the file goes
+     back to being driven at a speed, the bead whatever the geometry
+     asks for. */
+  flow:GC.flowTarget,
+  /* Where the nozzle sits for the very first layer, measured off the
+     plate. 0 leaves it where the geometry puts it, a layer up. Set it
+     lower and the first bead is squashed into the plate; the whole
+     print moves with it, since every layer above keeps its spacing. */
+  baseZ:0,
   wobble:true,                   // the drainage weave, on or off
   holeGap:3,                     // mm of CLEAR floor through every hole - the pockets
                                  // round the edge and the two ends of the centre slot.
@@ -146,10 +158,15 @@ const beadArea = () => lineArea(BW());
 const baseArea = () => Math.min(baseGap()*S.layer, laneCap());
 /* What every extrusion is multiplied by to land on the flow target.
    1 when no target is set. */
+/* The plate is at Z0 and a layer's nozzle sits at the top of its own
+   band, so the first bead lands a layer up. baseZ moves it, and
+   everything above it comes along - the layers keep their spacing,
+   the whole stack just sits at a different height. */
+const zLift = () => (S.baseZ > 0 ? S.baseZ - S.layer : 0);
 const flowScale = () => {
-  if(!(GC.flowTarget > 0)) return 1;
+  if(!(S.flow > 0)) return 1;
   const want = beadArea()*GC.speed;
-  return want > 1e-9 ? GC.flowTarget/want : 1;
+  return want > 1e-9 ? S.flow/want : 1;
 };
 const printFeed = () => {
   const a = Math.max(beadArea(), baseArea(), 1e-6)*flowScale();
@@ -2031,6 +2048,11 @@ function buildPath(onDone, onStep){
     if(onStep) onStep(phase === DONE ? 1 : Math.min(0.98, (li + wi)/Math.max(total, 1)));
     if(phase !== DONE) return setTimeout(step, 0);
     if(path.length < 8) return onDone(null);
+    /* Done as one pass over the finished path rather than at every
+       place a Z is written, so the floor, both walls and the leftover
+       beads cannot drift apart from each other. */
+    const lift = zLift();
+    if(lift !== 0){ for(const q of path) q.z += lift; top += lift; }
     onDone({ path, top, step:stepUsed, pass:stepUsed*S.layer, dropped, rings: npRings, warn: rimWarn,
              shortBy, gapFilled, leftoverMM2, unfitMM2,
              tweenOK, inset, axisMM, lanes, laneWide, laneTight, tweenErr, holeMax,
@@ -2077,8 +2099,8 @@ function gcode(){
   const cx = (x0+x1)/2, cy = (y0+y1)/2;
   const PX = p => GC.originX + (p.x - cx), PY = p => GC.originY + (p.y - cy);
   const area = beadArea(), aBase = baseArea(), F = printFeed(), fScale = flowScale();
-  const flat = GC.flowTarget > 0;
-  const bTop = baseH() + 1e-9;
+  const flat = S.flow > 0;
+  const bTop = baseH() + zLift() + 1e-9;
   const w = x1-x0, d = y1-y0, h = tp.top;
   const L = [];
   const hms = t => Math.floor(t/3600)+'h '+Math.floor(t%3600/60)+'m '+Math.round(t%60)+'s';
@@ -2127,8 +2149,8 @@ function gcode(){
   L.push('; bead ' + BW().toFixed(1) + ' x ' + S.layer.toFixed(2) + 'mm = ' + area.toFixed(3) +
          'mm^2 at ' + (F/60).toFixed(1) + 'mm/s -> ' + volRate(F).toFixed(1) +
          'mm^3/s of a ' + GC.maxVol.toFixed(1) + 'mm^3/s ceiling');
-  if(GC.flowTarget > 0)
-    L.push('; FLOW TARGET ' + GC.flowTarget.toFixed(1) + 'mm^3/s at ' + GC.speed.toFixed(1) +
+  if(S.flow > 0)
+    L.push('; FLOW TARGET ' + S.flow.toFixed(1) + 'mm^3/s at ' + GC.speed.toFixed(1) +
            'mm/s, flat - floor and wall alike, every move the same. The bead width and the ' +
            'pass spacing decide where the passes go; they do not decide how much goes down ' +
            'each one. Scaled by ' + fScale.toFixed(4) + ' off the ' + area.toFixed(3) +
@@ -2739,6 +2761,10 @@ function buildPanel(){
   numRow(s3, 'Layer', 'mm', () => S.layer, v => { S.layer = Math.max(0.2, Math.min(12, v)); }, 0.03);
   numRow(s3, 'Closest layer', 'mm', () => (S.minPitch > 0 ? S.minPitch : S.layer*0.5),
          v => { S.minPitch = Math.max(0.05, Math.min(12, v)); }, 0.02);
+  numRow(s3, 'Flow', 'mm³/s', () => S.flow,
+         v => { S.flow = Math.max(0, Math.min(GC.maxVol, v)); }, 0.2);
+  numRow(s3, 'First layer Z', 'mm', () => S.baseZ,
+         v => { S.baseZ = Math.max(0, Math.min(12, v)); }, 0.02);
   s3.appendChild(el('p','hint','')).id = 'h-bead';
 
   const s4 = sect('Floor');
@@ -2818,7 +2844,25 @@ function syncPanel(){
       'last pass. A flare does not count \u2014 turns a layer apart along a surface that is ' +
       'nearly flat are close in Z and lying side by side.<br>'
     : '') + 'The wall is one bead. Its centreline runs ' + (BW()/2).toFixed(1) +
-       ' mm inside the skin, so the skin the sketch drew is the skin that prints.');
+       ' mm inside the skin, so the skin the sketch drew is the skin that prints.' +
+       (S.flow > 0
+         ? '<br>Every feedrate is worked back from ' + S.flow.toFixed(1) + ' mm\u00b3/s, so the file ' +
+           'asks for that whatever the pass is carrying: F' + printFeed() + ' at ' +
+           (printFeed()/60).toFixed(2) + ' mm/s.' +
+           (S.flow > GC.maxVol*0.9
+             ? ' <span class="warn">Near the ' + GC.maxVol.toFixed(0) + ' mm\u00b3/s the extruder ' +
+               'will not be asked past.</span>' : '')
+         : '<br><span class="warn">Flow 0: the file is driven at ' + GC.speed.toFixed(1) +
+           ' mm/s instead and the bead is whatever the geometry asks for, which is not what the ' +
+           'operator dialled in.</span>') +
+       (S.baseZ > 0
+         ? '<br>First layer held at Z' + S.baseZ.toFixed(2) + ' off the plate rather than the ' +
+           S.layer.toFixed(2) + ' mm the geometry puts it at, so the whole stack sits ' +
+           Math.abs(zLift()).toFixed(2) + ' mm ' + (zLift() < 0 ? 'lower' : 'higher') + '.' +
+           (S.baseZ < S.layer*0.4
+             ? ' <span class="warn">Under half a layer: the first bead is being crushed, not laid.</span>'
+             : '')
+         : ''));
   {
     const st = S.path && S.path.step ? S.path.step : baseGap();
     const tw = S.path && S.path.tweenOK;
