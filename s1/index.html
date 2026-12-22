@@ -254,9 +254,12 @@ const S = {
      speed, the bead whatever the geometry asks for. */
   flow:60,
   /* Where the nozzle sits for the very first lap, off the plate. 0
-     leaves it where the geometry puts it, a layer up. Lower and the
-     first bead is squashed in; the laps above keep their spacing and
-     the whole shelf comes with it. */
+     means "follow the nozzle": half the nozzle's opening, which is as
+     low as this machine is ever told to go. Higher and the laps above
+     keep their spacing, so the whole shelf comes with it. It cannot be
+     set lower - the tip is a 5mm bore, not a 0.4mm one, and a figure
+     near zero does not squash the first bead, it drives the nozzle
+     into the plate. */
   baseZ:0,
   depth:110,                       // mm off the wall, which is the print height
   blend:7, corner:16,              // mm
@@ -2208,9 +2211,21 @@ const flowScale = () => {
   const want = passArea()*GC.speed;
   return want > 1e-9 ? S.flow/want : 1;
 };
-/* The plate is at Z0 and the first lap is laid a layer up, so baseZ
-   moves it and the laps above come along, keeping their spacing. */
-const zLift = () => (S.baseZ > 0 ? S.baseZ - S.layer : 0);
+/* The floor under the first lap: half the nozzle's opening. Nothing
+   in the panel or in the file may put the tip lower. At half a 5mm
+   bore there is still a nozzle's worth of melt under the tip to be
+   pressed into the plate; under that it is the tip itself going down
+   onto the plate. */
+const minBaseZ = () => S.bead/2;
+/* Where the first lap actually goes. 0 in the slider means "follow the
+   nozzle"; a set figure is obeyed, both held to the floor above. A
+   layer thicker than half the nozzle still lands where the geometry
+   puts it - the floor only ever lifts the first lap, never drops it. */
+const firstZ = () => Math.max(minBaseZ(), S.baseZ > 0 ? S.baseZ : S.layer);
+/* The plate is at Z0 and the geometry lays the first lap a layer up,
+   so firstZ moves it and the laps above come along, keeping their
+   spacing. */
+const zLift = () => firstZ() - S.layer;
 const printFeed = () => {
   const a = Math.max(passArea(), 1e-6)*flowScale();
   return Math.max(30, Math.round(60*Math.min(GC.speed, GC.maxVol/a)));
@@ -2363,8 +2378,10 @@ function ribbonGcode(o, idx){
   if(S.flow > 0)
     L.push('; FLOW ' + S.flow.toFixed(1) + 'mm^3/s at ' + GC.speed.toFixed(1)
          + 'mm/s, so E is the geometric area x ' + flowScale().toFixed(4));
-  L.push('; first lap held at Z' + (S.baseZ > 0 ? S.baseZ : S.layer).toFixed(3)
-       + ' off the plate' + (S.baseZ > 0 ? ', the stack with it' : ' (where the geometry puts it)'));
+  L.push('; first lap held at Z' + firstZ().toFixed(3)
+       + ' off the plate, never under the ' + minBaseZ().toFixed(3)
+       + 'mm floor of half a nozzle'
+       + (Math.abs(zLift()) > 0.0005 ? ', the stack with it' : ' (where the geometry puts it)'));
   L.push('; ' + tp.laps + ' laps, lap length ' + mm(tp.len).toFixed(0) + 'mm, footprint '
        + w.toFixed(1) + ' x ' + d.toFixed(1) + 'mm, shelf projects ' + h.toFixed(1) + 'mm off the wall');
   if(tp.inlets) L.push('; the drawing closes ' + tp.inlets + ' void' + (tp.inlets>1?'s':'')
@@ -2566,7 +2583,11 @@ function oRange(grp, label, min, max, st, get, set, fmt){
   r.setAttribute('aria-label', label);
   const out = el('output',null,String((fmt||(v=>v))(get())));
   r.oninput = () => { set(parseFloat(r.value)); out.textContent = String((fmt||(v=>v))(parseFloat(r.value))); };
-  r.onchange = () => snap();
+  /* The panel is rebuilt on letting go, as it is for its own sliders:
+     figures over there are read off these - the first layer Z off the
+     nozzle - and a panel built before the nozzle moved would sit
+     there quoting the floor it used to have. */
+  r.onchange = () => { snap(); buildPanel(); };
   grp.append(r,out);
 }
 function oCheck(grp, label, get, set){
@@ -2688,10 +2709,11 @@ function buildPanel(){
       v=>v <= 0 ? 'off \u2014 driven at ' + GC.speed.toFixed(1) + 'mm/s'
                 : Math.round(v)+'mm\u00B3/s \u00b7 area \u00d7 ' + flowScale().toFixed(3)
                   + ' \u00b7 F' + printFeed());
-    slider(e,'First layer Z',0,8,0.05, ()=>S.baseZ, v=>{S.baseZ=v;},
-      v=>v > 0 ? v.toFixed(2)+'mm off the plate \u00b7 stack '
-                 + (zLift() < 0 ? Math.abs(zLift()).toFixed(2)+'mm lower' : zLift() > 0 ? zLift().toFixed(2)+'mm higher' : 'as drawn')
-               : S.layer.toFixed(2)+'mm, where the geometry puts it');
+    slider(e,'First layer Z',minBaseZ(),8,0.05, ()=>firstZ(),
+      v=>{S.baseZ=Math.max(minBaseZ(), v);},
+      v=>Math.max(minBaseZ(), v).toFixed(2)+'mm off the plate \u00b7 stack '
+         + (zLift() < 0 ? Math.abs(zLift()).toFixed(2)+'mm lower'
+            : zLift() > 0 ? zLift().toFixed(2)+'mm higher' : 'as drawn'));
     button(e, 'GCODE', exportGcode);
     finishSection();
     return;
@@ -2745,8 +2767,10 @@ function buildPanel(){
   slider(c,'Overlap',0,2,0.05, ()=>S.lap, v=>{S.lap=v; markAll();}, v=>v.toFixed(2)+'mm');
   slider(c,'Flow',0,200,1, ()=>S.flow, v=>{S.flow=Math.round(v);},
     v=>v <= 0 ? 'off \u2014 driven at a speed' : Math.round(v)+'mm\u00B3/s commanded');
-  slider(c,'First layer Z',0,8,0.05, ()=>S.baseZ, v=>{S.baseZ=v;},
-    v=>v > 0 ? v.toFixed(2)+'mm off the plate' : 'a layer up, where the geometry puts it');
+  slider(c,'First layer Z',minBaseZ(),8,0.05, ()=>firstZ(),
+    v=>{S.baseZ=Math.max(minBaseZ(), v);},
+    v=>Math.max(minBaseZ(), v).toFixed(2)+'mm off the plate \u00b7 half the '
+       + S.bead.toFixed(1)+'mm nozzle is the floor');
   c.appendChild(el('div','hint','Stroke ' + strokeMM().toFixed(1) + 'mm · two passes at ±'
     + (passOff()/MM).toFixed(2) + 'mm · ' + passArea().toFixed(2) + 'mm² each · F' + printFeed()));
 
