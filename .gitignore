@@ -1,2 +1,6 @@
 .DS_Store
 .claude/
+
+# the bridge: the printer's access code lives here, and its dependencies
+bridge/config.json
+bridge/node_modules/

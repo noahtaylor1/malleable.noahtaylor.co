@@ -1,0 +1,19 @@
+{
+  "_": "Copy to config.json and fill in. config.json is gitignored - the access code never leaves your machine.",
+  "port": 8787,
+  "printer": {
+    "name": "X1C",
+    "host": "192.168.1.42",
+    "port": 990,
+    "user": "bblp",
+    "code": "PUT-THE-LAN-ACCESS-CODE-HERE",
+    "dir": "/"
+  },
+  "origins": [
+    "https://malleable.noahtaylor.co",
+    "https://noahtaylor.co",
+    "http://127.0.0.1:8080",
+    "http://localhost:8080"
+  ],
+  "token": ""
+}

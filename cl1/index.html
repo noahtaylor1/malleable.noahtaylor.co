@@ -2335,6 +2335,63 @@ const fileStamp = () => {
   return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate())
        + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
 };
+/* ══════════════════════════════════════════════════════════════════
+   THE BRIDGE  —  handing a file to a printer on this network
+   ------------------------------------------------------------------
+   A page cannot talk to a printer. The X1C speaks FTPS on 990 and
+   MQTT on 8883, and a browser has neither socket; it will not reach
+   192.168.x.x from an https:// origin either. So the page talks to
+   bridge/malleable-bridge.mjs - run on the machine you are drawing on,
+   listening on the loopback address - and that talks to the printer.
+
+   http://127.0.0.1 is a trustworthy origin as far as a browser is
+   concerned, so an https page is allowed to call it. If nothing
+   answers, the button is simply not there: the bridge is not running,
+   or you are not on the printer's network, and either way there is
+   nothing useful to press. */
+const BRIDGE = 'http://127.0.0.1:8787';
+let bridgeSeen = null;                 // null = not asked yet
+/* The wait is generous because the answer lands on the same thread the
+   pots are drawn on: with a few pots up, a reply that takes the bridge
+   a millisecond can take a couple of seconds to be heard. Short when
+   all that is at stake is the printer's name on a button, long when
+   somebody has pressed it and is waiting. */
+async function pingBridge(ms){
+  try {
+    const r = await fetch(BRIDGE + '/ping', { signal: AbortSignal.timeout(ms || 3000) });
+    const j = await r.json();
+    bridgeSeen = j && j.ok ? j : false;
+  } catch(e){ bridgeSeen = false; }
+  return bridgeSeen;
+}
+/* Every pot, one at a time, named the way the download would be. The
+   bridge puts them on the card; it does not start anything, which is
+   the whole reason it is safe to press from a page. */
+async function sendToPrinter(){
+  if(!S.pots.length){ say('Nothing to slice'); return; }
+  say('Looking for the bridge...');
+  const b = (bridgeSeen && bridgeSeen.printer) ? bridgeSeen : await pingBridge(12000);
+  if(!b){ say('No bridge answering on ' + BRIDGE); return; }
+  if(!b.printer || !b.printer.configured){ say('The bridge has no printer set - see bridge/config.json'); return; }
+  const ts = fileStamp();
+  let sent = 0, failed = 0;
+  for(let i=0;i<S.pots.length;i++){
+    say('Sending pot ' + (i+1) + ' of ' + S.pots.length + ' to ' + b.printer.name + '...');
+    const g = potGcode(S.pots[i], i);
+    if(!g){ failed++; continue; }
+    try {
+      const r = await fetch(BRIDGE + '/send', {
+        method:'POST', headers:{ 'content-type':'application/json' },
+        body: JSON.stringify({ name:'malleable-cl1-pot'+(i+1)+'_'+S.machine+'_'+ts+'.gcode', gcode:g })
+      });
+      const j = await r.json();
+      if(j.ok) sent++; else { failed++; say('Printer said: ' + j.error); await new Promise(r=>setTimeout(r,1800)); }
+    } catch(e){ failed++; say('Bridge unreachable: ' + e.message); await new Promise(r=>setTimeout(r,1800)); }
+  }
+  say(sent ? sent + ' file' + (sent>1?'s':'') + ' on the ' + b.printer.name
+           + (failed ? ', ' + failed + ' failed' : '') + ' - start it from the printer'
+           : 'Nothing was sent');
+}
 function exportGcode(){
   if(!S.pots.length){ say('Nothing to slice'); return; }
   const ts = fileStamp();
@@ -2721,13 +2778,23 @@ function buildPanel(){
   const eg = el('div','grid2'); eg.style.marginTop = '7px';
   button(eg,'SAVE PNG', exportPNG);
   button(eg,'GCODE', exportGcode);
+  /* Only for the machine the bridge knows how to reach. The button is
+     not hidden behind the probe: a probe can lose a race with the
+     render loop, and a button that is silently absent is worse than one
+     that says what is wrong when you press it. */
+  if(S.machine === 'x1c'){
+    const named = bridgeSeen && bridgeSeen.printer && bridgeSeen.printer.name;
+    button(eg, 'SEND TO ' + (named ? bridgeSeen.printer.name.toUpperCase() : 'PRINTER'), sendToPrinter);
+    /* Asked once, only to put the printer's own name on the button. */
+    if(bridgeSeen === null) pingBridge(3000).then(b => { if(b) buildPanel(); });
+  }
   button(eg,'PLAN SVG', exportPlan);
   button(eg,'SAVE JSON', ()=>download('malleable-cl1.json',
     new Blob([JSON.stringify({pots:S.pots, k:S.k}, null, 2)], {type:'application/json'})));
   button(eg,'COPY JSON', ()=>navigator.clipboard?.writeText(JSON.stringify({pots:S.pots,k:S.k}))
     .then(()=>say('Scene copied')).catch(()=>say('Copy blocked')));
   s6.appendChild(eg);
-  s6.appendChild(el('p','hint','Gcode writes one spiral-vase file per pot for the Ginger, each centred on the bed: the base spirals out flat from the middle with its passes overlapped, then the wall climbs in one unbroken helix, and the toolhead raises clear at the end with the retraction spread across the raise. Plan SVG cuts the field at the chosen height and traces the outline.'));
+  s6.appendChild(el('p','hint','Gcode writes one spiral-vase file per pot for whichever machine is selected, each centred on that machine\'s bed: the base spirals out flat from the middle with its passes overlapped, then the wall climbs in one unbroken helix, and the toolhead raises clear at the end with the retraction spread across the raise. On the X1C, Send hands those files straight to the printer if the bridge is running on this machine and you are on the printer\'s network - they land on the card and you start them from its screen. Plan SVG cuts the field at the chosen height and traces the outline.'));
   panel.appendChild(s6);
 
   const s7 = el('div','sect'); s7.appendChild(el('h2',null,'Keys'));
