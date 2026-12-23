@@ -236,6 +236,7 @@ let uid = 1;
 
 const S = {
   pots:[], sel:new Set(), tool:'select',
+  machine:'ginger',                    // which entry of MACHINES the file is written for
   view:'sw', az:-0.62, el:0.52, tx:0, tz:0, scale:62,
   k:3.2, kernel:2, tol:0.25, press:0.5, swell:0, pressMode:true, stampN:0,
   persp:false, fov:0.61, ty:5,
@@ -1559,32 +1560,130 @@ function planSVG(){
    length of filament, which is what the rotation distances set below
    make true.
    ══════════════════════════════════════════════════════════════════ */
-/* The Ginger: a Klipper machine with a paste extruder. Every number
-   here is the one that printed "shelf 9-19.gcode" on it - 11mm/s for
-   the bead and for the XY travel both, 33.3mm/s on the z-hop, 500 print
-   accel against 1000 for travel, square corner velocity 3, pressure
-   advance 0.30 smoothed over half a second, and the two rotation
-   distances that make an E of 1 mean one cubic millimetre of plastic
-   instead of one millimetre of filament. */
-const GC = {
-  bedTemp:75, zoneTemp:190,            // bed, and all three barrel zones
-  speed:11.0, travelSpeed:11.0, zSpeed:33.3,
-  accelPrint:500, accelTravel:1000, scv:3,
-  pa:0.30, paSmooth:0.50,
-  rotExtruder:456, rotMixer:8000,      // mm^3 a rotation: extruder, then mixer
-  maxVol:200,                          // mm^3/s the extruder will not be asked past
-  fan:0,                               // the shelf file never turned it on
-  zhop:1.50, retractF:9000,
-  retract:30, unretract:40,            // mm^3, a fixed prime, not material-derived
-  purgeLayer:2, purgePark:10000, purgeLength:500, purgeSpeed:400, purgeQty:5000,
-  /* The park. A column this wide will not let go of the nozzle
-     if the pressure is yanked out at the top, so the raise is walked up
-     a millimetre at a time and the retraction is dribbled off across
-     the whole of it - the same hundred millimetres the shelf file took
-     to come off its last bead. */
-  parkRaise:100, parkStep:1.0, parkRetract:100,
-  originX:500, originY:500             // the middle of the Ginger's bed
+/* ── the two machines ─────────────────────────────────────────────
+   CL1 drives a paste machine and a filament machine, and they are not
+   the same kind of thing. The Ginger meters by volume: its rotation
+   distances make an E of 1 mean one cubic millimetre of plastic, so
+   the geometry's own figures go into the file untouched. The X1C
+   meters a 1.75mm filament, so every one of those cubic millimetres
+   has to be divided by the filament's cross-section on the way out.
+   The dialect differs too - Klipper macros against Bambu's M-codes
+   and its AMS handshake - so the machine is a profile, not a set of
+   numbers, and the file is written in whichever one is switched on.
+
+   Everything a machine owns lives in its entry: the bead it lays, the
+   heights, the speeds, the preamble and the way it parks. Nothing
+   below reads a machine constant except through GC. */
+const MACHINES = {
+  /* The Ginger: a Klipper machine with a paste extruder. Every number
+     here is the one that printed "shelf 9-19.gcode" on it - 11mm/s for
+     the bead and for the XY travel both, 33.3mm/s on the z-hop, 500
+     print accel against 1000 for travel, square corner velocity 3,
+     pressure advance 0.30 smoothed over half a second, and the two
+     rotation distances that make an E of 1 mean one cubic millimetre
+     of plastic instead of one millimetre of filament. */
+  ginger: {
+    name:'Ginger G1', short:'Ginger', dialect:'klipper',
+    eVolumetric:true, filamentDia:0,
+    bedTemp:75, zoneTemp:190,            // bed, and all three barrel zones
+    speed:11.0, travelSpeed:11.0, zSpeed:33.3,
+    accelPrint:500, accelTravel:1000, scv:3,
+    pa:0.30, paSmooth:0.50,
+    rotExtruder:456, rotMixer:8000,      // mm^3 a rotation: extruder, then mixer
+    maxVol:200,                          // mm^3/s the extruder will not be asked past
+    fan:0,                               // the shelf file never turned it on
+    zhop:1.50, retractF:9000,
+    retract:30, unretract:40,            // mm^3, a fixed prime, not material-derived
+    purgeLayer:2, purgePark:10000, purgeLength:500, purgeSpeed:400, purgeQty:5000,
+    /* The park. A column this wide will not let go of the nozzle
+       if the pressure is yanked out at the top, so the raise is walked up
+       a millimetre at a time and the retraction is dribbled off across
+       the whole of it - the same hundred millimetres the shelf file took
+       to come off its last bead. */
+    parkRaise:100, parkStep:1.0, parkRetract:100,
+    originX:500, originY:500,            // the middle of the Ginger's bed
+    /* A 5mm opening laying a 6mm bead 2.5mm tall, the base packed to
+       2.5mm of pitch, and the first layer held 2mm off the plate. */
+    bead:{ beadW:5, beadSpread:6, beadH:2.5, baseGap:2.5, baseZ:2.0, flow:60 },
+    /* A quarter of the opening. Deliberately under the 2mm this machine
+       is tuned at, so the figure above is left where the operator put
+       it - it is here to stop the slider reaching the plate, not to
+       second-guess a tuned height. */
+    zFloor:1.25
+  },
+  /* The X1C: a Bambu Lab X1 Carbon with a 2.4mm nozzle on it, feeding
+     1.75mm PLA out of AMS slot A3. Every number here is read off
+     "rhino_export_x1c.gcode", a file that has run on the machine: a
+     2.4mm opening laying a 4.0mm bead 1.0mm tall (E1.5738 a millimetre
+     of travel is exactly that bead's 3.785mm^2 divided by the
+     filament's 2.405mm^2), F300 for the bead, F30000 for travel, 1.70mm
+     of retract at F1800, a 0.4mm hop, 220C on a 60C bed, and the AMS
+     handshake and prime line it starts with. Its startup is the
+     simplified safe one, not Bambu's own: no flow or vibration
+     calibration and no first-layer camera scan. */
+  x1c: {
+    name:'Bambu X1C', short:'X1C', dialect:'bambu',
+    eVolumetric:false, filamentDia:1.75,
+    material:'Generic PLA', amsSlot:'A3', amsClaim:'2A', amsTool:'T2',
+    bedTemp:60, zoneTemp:220,
+    speed:5.0, travelSpeed:500, zSpeed:500,
+    accelPrint:500, accelTravel:20000, scv:9,
+    pa:0, paSmooth:0,
+    maxVol:20,                           // mm^3/s - inferred from F300 at this bead, not measured
+    fan:255,                             // full, once the floor is down
+    zhop:0.40, retractF:1800,
+    retract:1.70, unretract:1.70,        // mm of 1.75mm filament
+    /* The machine's own limits, as its firmware reports them. */
+    limAccel:'X20000 Y20000 Z500 E5000', limFeed:'X500 Y500 Z20 E30',
+    limAccelDefault:'P20000 R5000 T20000', limJerk:'X9.00 Y9.00 Z3.00 E2.50',
+    /* The prime line, at the front edge of the bed. */
+    primeX0:18, primeY0:1, primeZ:0.2, primeZup:0.8, primeX1:239,
+    primeE:15.0, primeF:300, wipeY:12, wipeE:0.7, wipeF:75,
+    /* The park: ten millimetres straight up off the last bead, then the
+       bed dropped the length of the chamber with the Z current backed
+       off, which is what the machine's own end gcode does. */
+    parkRaise:10, clearRaise:100, clearBack:2, clearF:600,
+    zMax:256,                            // the top of the X1C's travel - nothing is commanded past it
+    originX:128, originY:128,            // the middle of the X1C's 256mm bed
+    /* 2.4mm opening, 4.0mm bead, 1.0mm layer, first layer at 0.7 - all
+       four straight off the file that ran. The base pitch is the
+       Ginger's ratio carried across: it packs its passes to 42% of the
+       bead it lays, and 40% of 4.0mm is 1.6, so each turn is laid into
+       the one before it with 2.4mm of overlap. Flow 0 because that file
+       is driven at a speed, with the bead whatever the geometry asks
+       for - which at F300 comes out at 18.9mm^3/s. */
+    bead:{ beadW:2.4, beadSpread:4.0, beadH:1.0, baseGap:1.6, baseZ:0.7, flow:0 },
+    /* A quarter of the opening, and well under the 0.7 this machine is
+       tuned at. A 2.4mm nozzle is not a 5mm bore: half of it would be
+       1.2mm, which is above the height that file actually printed at,
+       so the floor is set from the nozzle but not at half of it. */
+    zFloor:0.60
+  }
 };
+let GC = MACHINES.ginger;
+/* A filament machine's E is a length of filament, so the volume the
+   geometry asks for is divided by what a millimetre of filament holds.
+   A volumetric machine's E is already that volume. */
+const filArea = () => GC.filamentDia > 0 ? Math.PI*(GC.filamentDia/2)*(GC.filamentDia/2) : 1;
+const EOUT = v => GC.eVolumetric ? v : v/filArea();
+/* The lowest the first layer may be set on the machine now switched
+   on. Each machine carries its own, because half a 5mm paste bore and
+   half a 2.4mm nozzle are not the same kind of number. */
+const minBaseZ = () => GC.zFloor;
+const firstZ = () => Math.max(minBaseZ(), S.baseZ);
+/* Switching the machine loads that machine's bead, heights and flow.
+   They are the machine's figures, not the drawing's, so the drawing is
+   left exactly as it is and only what the nozzle does to it changes. */
+function setMachine(key){
+  if(!MACHINES[key]) return;
+  S.machine = key;
+  GC = MACHINES[key];
+  Object.assign(S, GC.bead);
+  S.baseZ = Math.max(GC.zFloor, S.baseZ);
+  syncBead();
+  buildPanel();
+  sync();
+}
 /* A laid bead is a rectangle with half-round ends. */
 const lineArea = (w) => w*S.beadH - S.beadH*S.beadH*(1 - Math.PI/4);
 const beadArea = () => lineArea(BW());
@@ -1818,7 +1917,7 @@ function potToolpath(o){
      the wall above it stacks from the model's own base exactly as it
      did, and the first wall layer comes down into the floor rather than
      landing on air. */
-  const baseZ = S.baseZ*MM;
+  const baseZ = firstZ()*MM;
   const k = skel(o), pad = k.R*0.2 + step*2;
   const bx0 = Math.min(k.ax,k.bx)-k.R-pad, bx1 = Math.max(k.ax,k.bx)+k.R+pad;
   const bz0 = Math.min(k.az,k.bz)-k.R-pad, bz1 = Math.max(k.az,k.bz)+k.R+pad;
@@ -2018,7 +2117,13 @@ function potGcode(o, idx){
   const zF = Math.max(60, Math.round(GC.zSpeed*60));
   const secs = Math.round(total0*60/F + hops0*3 + 60);
   L.push('; Malleable CL1 - pot '+(idx+1)+' of '+S.pots.length);
-  L.push('; Mode: SPIRAL VASE | Nozzle: '+S.beadW.toFixed(1)+'mm laying a '+BW().toFixed(1)+'mm bead | Machine: Ginger');
+  L.push('; Mode: SPIRAL VASE | Nozzle: '+S.beadW.toFixed(1)+'mm laying a '+BW().toFixed(1)+'mm bead | Machine: '+GC.name);
+  if(GC.dialect === 'bambu'){
+    L.push('; Material: '+GC.material+' | Filament source: AMS slot '+GC.amsSlot
+         + ' | E is a length of '+GC.filamentDia.toFixed(2)+'mm filament, not a volume');
+    L.push('; NOTE: simplified safe startup -- does not replicate Bambu\'s proprietary');
+    L.push(';       flow/vibration calibration or camera first-layer scan.');
+  }
   L.push(';TIME:'+secs);
   L.push('; estimated printing time (normal mode) = '+hms(secs));
   L.push('; bead '+BW().toFixed(1)+' x '+layerMM.toFixed(2)+'mm = '+area.toFixed(3)+'mm^2 at '+(F/60).toFixed(1)+'mm/s -> '+volRate(F).toFixed(1)+'mm^3/s of a '+GC.maxVol.toFixed(1)+'mm^3/s ceiling');
@@ -2029,13 +2134,64 @@ function potGcode(o, idx){
   if(S.flow > 0)
     L.push('; FLOW '+S.flow.toFixed(1)+'mm^3/s at '+GC.speed.toFixed(1)+'mm/s, flat - base and wall alike, '
            +'so E is the geometric area x '+fScale.toFixed(4));
-  L.push('; first layer held at Z'+S.baseZ.toFixed(3)+' off the plate, wall layers '+layerMM.toFixed(2)+'mm from Z'+(baseH()/MM).toFixed(3)+' up');
+  L.push('; first layer held at Z'+firstZ().toFixed(3)+' off the plate (never under the '
+       + minBaseZ().toFixed(2)+'mm floor this machine sets), wall layers '+layerMM.toFixed(2)
+       + 'mm from Z'+(baseH()/MM).toFixed(3)+' up');
   L.push('; wall '+Math.max(1,Math.round(S.wallBeads))+' bead, '+(S.tol/MM).toFixed(1)+'mm of air to the next pot (bead edge to bead edge), size '+w.toFixed(1)+' x '+d.toFixed(1)+' x '+h.toFixed(1)+'mm');
   if(w > BUILD || d > BUILD || h > BUILD) L.push('; WARNING: this pot is outside the '+BUILD+'mm design envelope');
-  /* The preamble, in the order the shelf file uses it: START_PRINT to
-     bring the bed and the three barrel zones up and purge, then units,
-     absolute XYZ, relative E, pressure advance, and the rotation
-     distances that make E a volume. */
+  /* ── the preamble ────────────────────────────────────────────────
+     Each machine is brought up the way its own firmware expects. The
+     Ginger takes one START_PRINT macro that heats, purges and sets the
+     rotation distances; the X1C is walked through it a code at a time,
+     including the AMS handshake that physically feeds the filament and
+     the prime line it lays at the front of the bed. */
+  if(GC.dialect === 'bambu'){
+    L.push('G90 ; absolute positioning');
+    L.push('G21 ; mm units');
+    L.push('M83 ; relative extrusion');
+    L.push('M201 '+GC.limAccel+' ; max acceleration (X1C firmware default)');
+    L.push('M203 '+GC.limFeed+' ; max feedrate (X1C firmware default)');
+    L.push('M204 '+GC.limAccelDefault+' ; default print/retract/travel acceleration');
+    L.push('M205 '+GC.limJerk+' ; jerk (X1C default)');
+    L.push('M106 S0 ; part cooling fan off for the first layer');
+    L.push('M140 S'+GC.bedTemp+' ; set bed temp');
+    L.push('M104 S'+GC.zoneTemp+' ; set nozzle temp');
+    L.push('M190 S'+GC.bedTemp+' ; wait for bed temp');
+    L.push('G28 ; home all axes');
+    L.push('M975 S1 ; vibration suppression on, right after homing');
+    L.push('G1 X60 F12000 ; approach the AMS purge bay');
+    L.push('G1 Y245');
+    L.push('G1 Y265 F3000');
+    L.push('M620 M');
+    L.push('M620 S'+GC.amsClaim+' ; claim AMS slot '+GC.amsSlot);
+    L.push('M109 S'+GC.zoneTemp);
+    L.push('G1 X120 F12000');
+    L.push('G1 X20 Y50 F12000');
+    L.push('G1 Y-3');
+    L.push(GC.amsTool+' ; tool select - triggers the AMS feed');
+    L.push('G1 X54 F12000');
+    L.push('G1 Y265');
+    L.push('M400');
+    L.push('M621 S'+GC.amsClaim+' ; release the AMS claim');
+    L.push('; bed leveling skipped for this print (no G29 emitted)');
+    L.push('M109 S'+GC.zoneTemp+' ; wait for nozzle temp');
+    L.push('G92 E0');
+    L.push('M975 S1');
+    L.push('G1 E-'+GC.retract.toFixed(2)+' F'+GC.retractF+' ; retract before the prime move');
+    L.push('G1 X'+GC.primeX0.toFixed(3)+' Y'+GC.primeY0.toFixed(3)+' Z'+GC.primeZup.toFixed(3)
+         + ' F30000 ; move to the prime line start');
+    L.push('G1 E'+GC.unretract.toFixed(2)+' F'+GC.retractF+' ; un-retract');
+    L.push('G1 Z'+GC.primeZ.toFixed(3)+' F30000');
+    L.push('G1 X'+GC.primeX1.toFixed(3)+' E'+GC.primeE.toFixed(3)+' F'+GC.primeF+' ; prime line');
+    L.push('G1 Y'+GC.wipeY.toFixed(3)+' E'+GC.wipeE.toFixed(3)+' F'+GC.wipeF+' ; wipe');
+    L.push('G92 E0');
+    L.push('M204 S'+GC.accelPrint+' ; first-layer acceleration');
+    L.push('M73 P0 R'+Math.round(secs/60));
+  } else {
+  /* The Ginger's preamble, in the order the shelf file uses it:
+     START_PRINT to bring the bed and the three barrel zones up and
+     purge, then units, absolute XYZ, relative E, pressure advance, and
+     the rotation distances that make E a volume. */
   L.push('START_PRINT BED_TEMPERATURE='+GC.bedTemp
        + ' KAMP_LEVELING=0'
        + ' EXTRUDER_ROTATION_VOLUME='+GC.rotExtruder
@@ -2063,6 +2219,7 @@ function potGcode(o, idx){
   L.push('SET_VELOCITY_LIMIT SQUARE_CORNER_VELOCITY='+GC.scv);
   L.push('SET_VELOCITY_LIMIT ACCEL='+GC.accelPrint+' ; print accel (flat, whole print)');
   L.push('G92 E0');
+  }
   let prev = null, total = 0, travels = 0, fanOn = false;
   const n = tp.path.length;
   for(let i=0;i<n;i++){
@@ -2075,12 +2232,23 @@ function potGcode(o, idx){
          curve change, with the accel raised for the move and put back
          before the next bead. */
       const zTo = mm(p.y), zUp = Math.max(prev ? mm(prev.y) : zTo, zTo) + GC.zhop;
-      L.push('SET_VELOCITY_LIMIT ACCEL='+GC.accelTravel+' ; travel accel');
-      L.push('G1 E-'+GC.retract.toFixed(4)+' F'+GC.retractF+' ; retract');
-      L.push('G1 Z'+zUp.toFixed(3)+' F'+zF+' ; rise clear of printed geometry before traveling');
-      L.push('G1 X'+PX(p).toFixed(3)+' Y'+PY(p).toFixed(3)+' Z'+zTo.toFixed(3)+' F'+travelF+' ; travel to pass start');
-      L.push('G1 E'+GC.unretract.toFixed(4)+' F'+GC.retractF+' ; un-retract');
-      L.push('SET_VELOCITY_LIMIT ACCEL='+GC.accelPrint+' ; restore print accel');
+      if(GC.dialect === 'bambu'){
+        /* The pattern the machine's own CHANGE_LAYER uses: retract, hop
+           up, carry XY across at travel speed, drop back down, prime. */
+        L.push('G92 E0');
+        L.push('G1 E-'+GC.retract.toFixed(2)+' F'+GC.retractF+' ; retract');
+        L.push('G1 Z'+zUp.toFixed(3)+' F'+travelF+' ; z-hop up');
+        L.push('G1 X'+PX(p).toFixed(3)+' Y'+PY(p).toFixed(3)+' F'+travelF+' ; travel to pass start (XY)');
+        L.push('G1 Z'+zTo.toFixed(3)+' F'+travelF+' ; z-hop down');
+        L.push('G1 E'+GC.unretract.toFixed(2)+' F'+GC.retractF+' ; un-retract');
+      } else {
+        L.push('SET_VELOCITY_LIMIT ACCEL='+GC.accelTravel+' ; travel accel');
+        L.push('G1 E-'+GC.retract.toFixed(4)+' F'+GC.retractF+' ; retract');
+        L.push('G1 Z'+zUp.toFixed(3)+' F'+zF+' ; rise clear of printed geometry before traveling');
+        L.push('G1 X'+PX(p).toFixed(3)+' Y'+PY(p).toFixed(3)+' Z'+zTo.toFixed(3)+' F'+travelF+' ; travel to pass start');
+        L.push('G1 E'+GC.unretract.toFixed(4)+' F'+GC.retractF+' ; un-retract');
+        L.push('SET_VELOCITY_LIMIT ACCEL='+GC.accelPrint+' ; restore print accel');
+      }
       prev = p; continue;
     }
     if(!prev){ prev = p; continue; }
@@ -2094,11 +2262,12 @@ function potGcode(o, idx){
        the floor they have to fill - while the wall carries a whole free
        bead. */
     const aHere = (S.flow > 0 ? area : (p.y <= bTop ? (p.a || aBase) : area))*fScale;
-    L.push('G1 X'+PX(p).toFixed(3)+' Y'+PY(p).toFixed(3)+' Z'+mm(p.y).toFixed(3)+' E'+(aHere*seg).toFixed(4)+' F'+F);
+    L.push('G1 X'+PX(p).toFixed(3)+' Y'+PY(p).toFixed(3)+' Z'+mm(p.y).toFixed(3)
+         + ' E'+EOUT(aHere*seg).toFixed(4)+' F'+F);
     prev = p;
   }
   L.push('; travels: '+travels);
-  L.push('M106 S0 ; fan off');
+  if(GC.dialect !== 'bambu') L.push('M106 S0 ; fan off');
   /* ── the park raise ───────────────────────────────────────────────
      Straight up from where the last bead ended, a millimetre at a time,
      with the retraction spread across the whole raise rather than
@@ -2108,6 +2277,35 @@ function potGcode(o, idx){
   const zEnd = prev ? mm(prev.y) : mm(tp.top);
   const pxEnd = prev ? PX(prev).toFixed(3) : (GC.originX).toFixed(3);
   const pyEnd = prev ? PY(prev).toFixed(3) : (GC.originY).toFixed(3);
+  if(GC.dialect === 'bambu'){
+    /* The X1C lets go of a 4mm bead without being coaxed, so it parks
+       the way its own end gcode does: one retract, ten millimetres
+       straight up off the last bead, heaters off, then the bed dropped
+       the length of the chamber with the Z current backed off and
+       eased 2mm back to take the bind out of it. */
+    L.push('M73 P100 R0');
+    L.push('M106 S0 ; fan off');
+    L.push('G1 E-'+GC.retract.toFixed(2)+' F'+GC.retractF+' ; final retract');
+    /* Both raises are held inside the machine's own travel. A tall pot
+       plus a park plus the clearing drop adds up past the top of the Z
+       on anything much over half the build height, and a Z the machine
+       cannot reach is a crash into the gantry, not a tall park. */
+    const zPark = Math.min(zEnd + GC.parkRaise, GC.zMax);
+    const zClear = Math.min(zPark + GC.clearRaise, GC.zMax);
+    L.push('G1 X'+pxEnd+' Y'+pyEnd+' Z'+zPark.toFixed(3)
+         + ' F'+travelF+' ; park -- raise '+(zPark-zEnd).toFixed(1)+'mm straight up in place');
+    L.push('M104 S0 ; nozzle off');
+    L.push('M140 S0 ; bed off');
+    L.push('M17 S');
+    L.push('M17 Z0.4 ; lower Z motor current before the final clearing move');
+    L.push('G1 Z'+zClear.toFixed(3)+' F'+GC.clearF
+         + ' ; clear the bed toward the base of the chamber');
+    L.push('G1 Z'+Math.max(zPark, zClear-GC.clearBack).toFixed(3)
+         + ' ; back off '+GC.clearBack.toFixed(0)+'mm to relieve binding');
+    L.push('M400 P100');
+    L.push('M17 R ; restore normal Z motor current');
+    L.push('M84 ; disable motors');
+  } else {
   const steps = Math.max(1, Math.round(GC.parkRaise/Math.max(GC.parkStep, 0.05)));
   const dz = GC.parkRaise/steps, dE = GC.parkRetract/steps;
   L.push('; --- park: raise the toolhead clear of the pot, retracting over the full raise ---');
@@ -2117,6 +2315,7 @@ function potGcode(o, idx){
     L.push('G1 X'+pxEnd+' Y'+pyEnd+' Z'+(zEnd+dz*k).toFixed(3)+' E-'+dE.toFixed(4)+' F'+travelF+' ; park raise + retract');
   L.push('; retracted '+GC.parkRetract.toFixed(1)+'mm^3 across the '+GC.parkRaise.toFixed(1)+'mm park raise, to Z'+(zEnd+GC.parkRaise).toFixed(3));
   L.push('END_PRINT');
+  }
   L.push('; path length '+total.toFixed(0)+'mm, '+(total*area/1000).toFixed(1)+'cm^3');
   L.push('; estimated printing time (normal mode) = '+hms(secs));
   return L.join('\n')+'\n';
@@ -2481,10 +2680,22 @@ function buildPanel(){
   panel.appendChild(s5);
 
   const s6 = el('div','sect'); s6.appendChild(el('h2',null,'Export'));
+  /* Which machine the file is written for. Switching loads that
+     machine's bead, layer, first layer and flow, and swaps the dialect
+     the file is written in - the drawing itself does not move. */
+  segment(s6,'Machine', Object.keys(MACHINES).map(k=>[k, MACHINES[k].short]),
+    ()=>S.machine, v=>setMachine(v));
+  s6.appendChild(el('div','hint', GC.name+' \u00b7 '+S.beadW.toFixed(1)+'mm nozzle laying a '
+    + BW().toFixed(1)+'mm bead '+S.beadH.toFixed(2)+'mm tall \u00b7 '
+    + (GC.eVolumetric ? 'E as a volume in mm\u00b3'
+                      : 'E as a length of '+GC.filamentDia.toFixed(2)+'mm filament')
+    + ' \u00b7 F'+printFeed()+' = '+volRate(printFeed()).toFixed(1)+'mm\u00b3/s'));
   slider(s6,'Slice at Z',0,12,.5, ()=>S.sliceY, v=>{S.sliceY=v;}, v=>v.toFixed(1));
   slider(s6,'Trace',180,1200,20, ()=>S.traceRes, v=>{S.traceRes=Math.round(v);}, v=>Math.round(v));
-  slider(s6,'First layer Z',0,8,.1, ()=>S.baseZ, v=>{S.baseZ=v;},
-    v=>v.toFixed(2)+'mm off the plate');
+  slider(s6,'First layer Z',minBaseZ(),8,.1, ()=>firstZ(),
+    v=>{S.baseZ=Math.max(minBaseZ(), v);},
+    v=>Math.max(minBaseZ(), v).toFixed(2)+'mm off the plate \u00b7 floor '
+       + minBaseZ().toFixed(2)+'mm');
   slider(s6,'Flow',0,200,1, ()=>S.flow, v=>{S.flow=Math.round(v);},
     v=>v <= 0 ? 'off \u2014 driven at a speed' : Math.round(v)+'mm\u00B3/s commanded');
   slider(s6,'Speed',1,40,.5, ()=>GC.speed, v=>{GC.speed=v;},
@@ -2494,7 +2705,9 @@ function buildPanel(){
   slider(s6,'Barrel',150,280,5, ()=>GC.zoneTemp, v=>{GC.zoneTemp=Math.round(v);}, v=>Math.round(v)+'\u00B0');
   slider(s6,'Bed',0,110,5, ()=>GC.bedTemp, v=>{GC.bedTemp=Math.round(v);}, v=>Math.round(v)+'\u00B0');
   slider(s6,'Park raise',10,250,5, ()=>GC.parkRaise, v=>{GC.parkRaise=Math.round(v);},
-    v=>Math.round(v)+'mm \u00B7 '+GC.parkRetract.toFixed(0)+'mm\u00B3 out');
+    v=>Math.round(v)+'mm \u00B7 '+(GC.parkRetract !== undefined
+        ? GC.parkRetract.toFixed(0)+'mm\u00B3 dribbled out over it'
+        : GC.retract.toFixed(2)+'mm of filament pulled first'));
   const eg = el('div','grid2'); eg.style.marginTop = '7px';
   button(eg,'SAVE PNG', exportPNG);
   button(eg,'GCODE', exportGcode);
