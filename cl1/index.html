@@ -1624,7 +1624,7 @@ const MACHINES = {
   x1c: {
     name:'Bambu X1C', short:'X1C', dialect:'bambu',
     eVolumetric:false, filamentDia:1.75,
-    material:'Generic PLA', amsSlot:'A3', amsClaim:'2A', amsTool:'T2',
+    material:'Generic PLA', ams:true, amsSlot:'A3', amsClaim:'2A', amsTool:'T2',
     bedTemp:60, zoneTemp:220,
     speed:5.0, travelSpeed:500, zSpeed:500,
     accelPrint:500, accelTravel:20000, scv:9,
@@ -1660,8 +1660,28 @@ const MACHINES = {
     zFloor:0.60
   }
 };
+/* ── the same printer, fed straight off a spool ──────────────────
+   The AMS feeds in bursts: its motor runs when the buffer goes slack
+   and stops when it tightens. That is how it is built to work and
+   nothing in a gcode file changes it - M620 and M621 only claim and
+   release a slot. A pot asks for an unbroken draw of filament for an
+   hour and a half with not one retraction in it, which is not the
+   duty that buffer was designed around, and a feeder that falls a
+   moment behind the extruder and then catches up leaves a blob
+   somewhere unpredictable.
+
+   This profile claims no slot and selects no tool, so the printer
+   prints with whatever is already loaded: put the spool on the holder
+   at the back, feed it in by hand, and the extruder pulls it directly
+   with nothing in between. Everything else - bead, temperatures,
+   limits, speeds - is the X1C profile untouched, so a pot sliced
+   either way is the same pot. */
+MACHINES['x1c-ext'] = { ...MACHINES.x1c,
+  name:'Bambu X1C (external spool)', short:'X1C EXT',
+  material:'whatever is loaded', ams:false };
 let GC = MACHINES.ginger;
 /* A filament machine's E is a length of filament, so the volume the
+
    geometry asks for is divided by what a millimetre of filament holds.
    A volumetric machine's E is already that volume. */
 const filArea = () => GC.filamentDia > 0 ? Math.PI*(GC.filamentDia/2)*(GC.filamentDia/2) : 1;
@@ -2185,7 +2205,8 @@ function potGcode(o, idx){
   L.push('; Malleable CL1 - pot '+(idx+1)+' of '+S.pots.length);
   L.push('; Mode: SPIRAL VASE | Nozzle: '+S.beadW.toFixed(1)+'mm laying a '+BW().toFixed(1)+'mm bead | Machine: '+GC.name);
   if(GC.dialect === 'bambu'){
-    L.push('; Material: '+GC.material+' | Filament source: AMS slot '+GC.amsSlot
+    L.push('; Material: '+GC.material+' | Filament source: '
+      + (GC.ams === false ? 'the spool on the holder, fed straight in - no AMS' : 'AMS slot '+GC.amsSlot)
          + ' | E is a length of '+GC.filamentDia.toFixed(2)+'mm filament, not a volume');
     L.push('; NOTE: simplified safe startup -- does not replicate Bambu\'s proprietary');
     L.push(';       flow/vibration calibration or camera first-layer scan.');
@@ -2225,20 +2246,27 @@ function potGcode(o, idx){
     L.push('M190 S'+GC.bedTemp+' ; wait for bed temp');
     L.push('G28 ; home all axes');
     L.push('M975 S1 ; vibration suppression on, right after homing');
-    L.push('G1 X60 F12000 ; approach the AMS purge bay');
-    L.push('G1 Y245');
-    L.push('G1 Y265 F3000');
-    L.push('M620 M');
-    L.push('M620 S'+GC.amsClaim+' ; claim AMS slot '+GC.amsSlot);
-    L.push('M109 S'+GC.zoneTemp);
-    L.push('G1 X120 F12000');
-    L.push('G1 X20 Y50 F12000');
-    L.push('G1 Y-3');
-    L.push(GC.amsTool+' ; tool select - triggers the AMS feed');
-    L.push('G1 X54 F12000');
-    L.push('G1 Y265');
-    L.push('M400');
-    L.push('M621 S'+GC.amsClaim+' ; release the AMS claim');
+    if(GC.ams === false){
+      /* Nothing to claim and no tool to select: the filament is in the
+         extruder already. Just come up to temperature. */
+      L.push('M109 S'+GC.zoneTemp);
+      L.push('M400');
+    } else {
+      L.push('G1 X60 F12000 ; approach the AMS purge bay');
+      L.push('G1 Y245');
+      L.push('G1 Y265 F3000');
+      L.push('M620 M');
+      L.push('M620 S'+GC.amsClaim+' ; claim AMS slot '+GC.amsSlot);
+      L.push('M109 S'+GC.zoneTemp);
+      L.push('G1 X120 F12000');
+      L.push('G1 X20 Y50 F12000');
+      L.push('G1 Y-3');
+      L.push(GC.amsTool+' ; tool select - triggers the AMS feed');
+      L.push('G1 X54 F12000');
+      L.push('G1 Y265');
+      L.push('M400');
+      L.push('M621 S'+GC.amsClaim+' ; release the AMS claim');
+    }
     L.push('; bed leveling skipped for this print (no G29 emitted)');
     L.push('M109 S'+GC.zoneTemp+' ; wait for nozzle temp');
     L.push('G92 E0');
