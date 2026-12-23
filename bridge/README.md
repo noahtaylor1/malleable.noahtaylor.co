@@ -15,7 +15,24 @@ necessarily standing there, and the printer's own screen is a better
 place to confirm it than a web page two rooms away. The file arrives, you
 walk over, you press print.
 
-## Running it
+## Running it, on a Mac
+
+Double-click **`install-mac.command`**. It asks for the printer's
+address and access code, writes them to a file only you can read, and
+sets the bridge to start when you log in and to come back if it ever
+dies. After that there is no terminal: you are on the network, you press
+SEND, the file goes. Double-click it again any time to change the
+address or the code.
+
+`uninstall-mac.command` stops it and takes it out of your login items.
+
+It needs Node 18 or newer (`brew install node`); the installer says so
+and stops if it is missing.
+
+The bridge sits there doing nothing until the page asks it to send
+something. It does not poll, it does not touch the printer on its own.
+
+## Running it by hand, anywhere
 
 ```sh
 cd bridge
@@ -73,6 +90,11 @@ certificate, the same handshake the X1C does. Four pots drawn in CL1 went
 over the wire and landed on the card byte for byte, binary mode, no
 mangled line endings. The origin rejection, the private-network
 preflight, the path stripping and the size cap were each exercised.
+
+The installer was run end to end with `launchctl` stubbed: it writes a
+valid `config.json` readable only by its owner, generates a launchd
+plist that parses, and calls `bootout` then `bootstrap` in that order.
+The launchd part itself could only be tested on a Mac.
 
 It has **not** been tested against a real X1C — there was no printer on
 the network it was written on. The protocol is the ordinary one Bambu

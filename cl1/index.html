@@ -1890,6 +1890,24 @@ function nearLoops(pt, loops){
   }
   return m;
 }
+/* A closed loop opened up at the point nearest pt, with its running
+   length kept, so it can be read at any fraction of the way round.
+   Two loops opened at the same place can then be blended by fraction
+   without either having to give up its own vertices. */
+function walkLoop(loop, pt){
+  const l = startAt(loop, pt);
+  const cum = [0];
+  for(let i=1;i<l.length;i++) cum.push(cum[i-1] + Math.hypot(l[i][0]-l[i-1][0], l[i][1]-l[i-1][1]));
+  const tot = cum[cum.length-1];
+  if(!(tot > 1e-9)) return null;
+  return { l, cum, tot, at(f){
+    const target = tot*Math.max(0, Math.min(1, f));
+    let j = 0;
+    while(j < cum.length-2 && cum[j+1] < target) j++;
+    const seg = cum[j+1]-cum[j], t = seg > 1e-12 ? (target-cum[j])/seg : 0;
+    return [l[j][0] + (l[j+1][0]-l[j][0])*t, l[j][1] + (l[j+1][1]-l[j][1])*t];
+  } };
+}
 function resampleLoop(loop, n, startPt){
   const l = startAt(loop, startPt);
   const cum = [0];
@@ -2065,24 +2083,72 @@ function potToolpath(o){
     }
   }
   if(!path.length) return null;
-  // ── the wall, one loop a layer, Z ramping across each loop ───────
-  let top = base;
+  // ── the wall, one unbroken helix ─────────────────────────────────
+  /* A turn used to walk its own contour all the way round, back onto
+     the point it started from, and only then step across to wherever
+     the next contour began. That put two faults at the same angle on
+     every single layer: the last stretch retraced the first, laying a
+     second bead over it, and then the path turned a sharp corner -
+     eighty-seven degrees of it - to reach the new start. The machine
+     slows into a corner like that and speeds out of it, and seventy
+     turns of slowing in the same place stacked a crease down one side
+     of the pot.
+
+     So do not close the turn. Resample this contour and the one a
+     layer above to the same number of points from the same starting
+     place, and walk from one onto the other across the turn: at the
+     end of it the path is standing exactly on the next contour's first
+     point, which is where the next turn begins. Nothing is retraced,
+     there is no corner, and the climb is a true helix rather than a
+     stack of rings joined at a jog. The base spiral already turns
+     between its passes this way. */
+  let top = base, prev = null;
+  let cur = iso(base + 0.5*layer, half);
+  cur.sort((a,b) => loopLen(b) - loopLen(a));
   for(let n = 0; n < 4000; n++){
-    const yMid = base + (n+0.5)*layer;
-    const ls = iso(yMid, half);
-    if(!ls.length) break;
-    ls.sort((a,b) => loopLen(b) - loopLen(a));
-    const total = loopLen(ls[0]);
-    if(total < step) break;
+    if(!cur.length || loopLen(cur[0]) < step) break;
     const zA = base + n*layer, zB = zA + layer;
-    const l = link(ls[0]);
-    path[path.length-1].y = zA;
-    let run = 0;
-    for(let i=1;i<l.length;i++){
-      run += Math.hypot(l[i][0]-l[i-1][0], l[i][1]-l[i-1][1]);
-      path.push({x:l[i][0], z:l[i][1], y:zA + (zB-zA)*(run/total), travel:false});
+    const nxt = iso(base + (n+1.5)*layer, half);
+    nxt.sort((a,b) => loopLen(b) - loopLen(a));
+
+    /* Blending needs the two loops to correspond, but resampling them
+       both at some fixed spacing would throw away the density the
+       tracer chose - which is sparse down a flat side and tight round
+       a fillet, and four times fewer points for the same accuracy.
+       Keep this contour's own vertices, and read the one above it at
+       the same fractions of the way round. */
+    const a = walkLoop(cur[0], prev);
+    if(!a) break;
+    const b = (nxt.length && loopLen(nxt[0]) >= step) ? walkLoop(nxt[0], a.l[0]) : null;
+
+    const P = [];
+    if(b){
+      for(let i=0;i<a.l.length;i++){
+        const t = a.cum[i]/a.tot, q = b.at(t), r = a.l[i];
+        P.push([r[0] + (q[0]-r[0])*t, r[1] + (q[1]-r[1])*t]);
+      }
+    } else {
+      /* Nothing above to climb onto: the last turn closes on itself. */
+      for(const q of a.l) P.push([q[0], q[1]]);
     }
-    last = l[l.length-1]; top = zB;
+    const cum = [0];
+    for(let i=1;i<P.length;i++) cum.push(cum[i-1] + Math.hypot(P[i][0]-P[i-1][0], P[i][1]-P[i-1][1]));
+    const tot = cum[cum.length-1];
+    if(!(tot > 1e-9)) break;
+
+    /* Only the first turn has to be reached; every one after it starts
+       where the one before it stopped. */
+    if(prev === null){
+      const jump = last ? Math.hypot(P[0][0]-last[0], P[0][1]-last[1]) : 0;
+      path.push({x:P[0][0], z:P[0][1], y:zA, travel: !last ? true : jump > step*1.6});
+    }
+    for(let i=1;i<P.length;i++)
+      path.push({x:P[i][0], z:P[i][1], y: zA + (zB-zA)*(cum[i]/tot), travel:false});
+
+    prev = P[P.length-1];
+    last = prev;
+    top = zB;
+    cur = nxt;
     if(top > o.h + layer) break;
   }
   return {path, top, step:dStep/MM, pass:aPass};
