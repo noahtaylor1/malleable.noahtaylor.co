@@ -7,7 +7,8 @@
     "port": 990,
     "user": "bblp",
     "code": "PUT-THE-LAN-ACCESS-CODE-HERE",
-    "dir": "/"
+    "dir": "/",
+    "tls": "auto"
   },
   "origins": [
     "https://malleable.noahtaylor.co",

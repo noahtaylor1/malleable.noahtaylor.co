@@ -116,26 +116,123 @@ function readBody(req, limit){
 }
 
 /* ── the printer ──────────────────────────────────────────────────
-   Implicit TLS on 990 with a certificate the printer signed itself,
-   which is why the certificate is not checked: there is no authority
-   to check it against. The access code is the password. */
-async function putOnPrinter(name, buf){
+   The certificate is the printer's own and signed by nobody, so it is
+   not checked: there is no authority to check it against. The access
+   code is the password.
+
+   Which TLS the printer wants is not something to assume. Implicit
+   means the handshake starts the moment the socket opens, on 990;
+   explicit means an ordinary FTP greeting in the clear and then AUTH
+   TLS, usually on 21. Guessing wrong gives you a handshake error that
+   reads like a broken printer rather than a wrong dialect - "wrong
+   version number" is a TLS client being handed plain text. So try
+   them, in order, and remember which one answered.
+
+   Plain FTP is never tried on its own: the access code would cross the
+   network in the clear, and that is a choice to make deliberately in
+   the config, not something to fall back into. */
+let tlsLearnt = null;                  // the way in that worked last time
+
+function attempts(){
+  const p = CFG.printer;
+  const want = String(p.tls || 'auto').toLowerCase();
+  if(want === 'implicit') return [{ tls:'implicit', port:p.port }];
+  if(want === 'explicit') return [{ tls:'explicit', port:p.port }];
+  if(want === 'none')     return [{ tls:'none',     port:p.port }];
+  if(tlsLearnt) return [tlsLearnt];
+  const out = [{ tls:'implicit', port:p.port }, { tls:'explicit', port:p.port }];
+  if(p.port !== 21) out.push({ tls:'explicit', port:21 });
+  return out;
+}
+
+/* Never let the access code out in a message that goes anywhere. */
+const scrub = (e) => String(e && e.message || e).split(CFG.printer.code || '\u0000').join('***');
+
+async function openPrinter(onTry){
   const p = CFG.printer;
   if(!p.host) throw new Error('no printer address is set - put one in bridge/config.json');
   if(!p.code) throw new Error('no access code is set - put one in bridge/config.json');
-  const client = new FtpClient(30000);
-  client.ftp.verbose = false;
+  const tried = [];
+  for(const a of attempts()){
+    const client = new FtpClient(30000);
+    client.ftp.verbose = false;
+    try {
+      await client.access({
+        host: p.host, port: a.port, user: p.user, password: p.code,
+        secure: a.tls === 'implicit' ? 'implicit' : a.tls === 'explicit',
+        secureOptions: { rejectUnauthorized: false }
+      });
+      tlsLearnt = a;
+      if(onTry) onTry(a, null);
+      return { client, how: a };
+    } catch(e){
+      client.close();
+      const why = scrub(e);
+      tried.push(a.tls + ' on ' + a.port + ': ' + why);
+      if(onTry) onTry(a, why);
+      /* A refused login is an answer, not a wrong dialect: the port
+         and the handshake were right and the code was not. Saying so
+         beats listing every other thing that was tried afterwards. */
+      if(/530|not logged in|login incorrect/i.test(why))
+        throw new Error('the printer refused the access code (' + a.tls + ' on ' + a.port + ')');
+    }
+  }
+  throw new Error('could not reach the printer. Tried - ' + tried.join(' | '));
+}
+
+async function putOnPrinter(name, buf){
+  const p = CFG.printer;
+  const { client, how } = await openPrinter();
   try {
-    await client.access({
-      host: p.host, port: p.port, user: p.user, password: p.code,
-      secure: 'implicit', secureOptions: { rejectUnauthorized: false }
-    });
     const dir = p.dir && p.dir !== '/' ? p.dir : '';
     if(dir) await client.ensureDir(dir);
     const remote = (dir ? dir.replace(/\/$/, '') : '') + '/' + name;
     await client.uploadFrom(Readable.from(buf), remote);
-    return remote;
+    return { remote, how };
   } finally { client.close(); }
+}
+
+/* ── node malleable-bridge.mjs --test ─────────────────────────────
+   Answers the only question that matters when it will not work: can
+   this machine log in to that printer at all, and which way round. It
+   lists the card and sends nothing. */
+if(process.argv.includes('--test')){
+  const p = CFG.printer;
+  console.log('\nTrying ' + (p.host || '(no address set)') + ' as ' + p.user + '\n');
+  let got = null;
+  try {
+    got = await openPrinter((a, why) => {
+      console.log('  ' + (why ? 'no ' : 'yes') + '  ' + a.tls.padEnd(8) + ' on ' + String(a.port).padEnd(5)
+                  + (why ? '  ' + why : '  <- this is the one'));
+    });
+  } catch(e){
+    console.log('\n  ' + scrub(e));
+    console.log('\n  Things worth checking:');
+    console.log('   - is LAN Only Mode on, on the printer?');
+    console.log('   - is this Mac on the same network as ' + (p.host || 'it') + '?');
+    console.log('   - is the access code current? It changes if the printer is reset.');
+    console.log('');
+    process.exit(1);
+  }
+  try {
+    /* Some firmware logs you in happily and then never answers a
+       directory listing. That is not a failure worth waiting out. */
+    const list = await Promise.race([
+      got.client.list(),
+      new Promise((_, no) => setTimeout(() => no(new Error('the printer did not answer a listing')), 8000))
+    ]);
+    console.log('\n  Logged in. The card holds ' + list.length + ' item'
+                + (list.length === 1 ? '' : 's') + (list.length ? ':' : '.'));
+    for(const f of list.slice(0, 12))
+      console.log('   ' + (f.isDirectory ? 'dir ' : '    ') + f.name);
+    if(list.length > 12) console.log('   ... and ' + (list.length - 12) + ' more');
+    console.log('\n  Put this in config.json to skip the guessing next time:');
+    console.log('    "tls": "' + got.how.tls + '", "port": ' + got.how.port + '\n');
+  } catch(e){
+    console.log('\n  Logged in, but could not list the card: ' + scrub(e));
+    console.log('  An upload may still work.\n');
+  } finally { got.client.close(); }
+  process.exit(0);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -164,14 +261,14 @@ const server = http.createServer(async (req, res) => {
     const buf = Buffer.from(gcode, 'utf8');
     const t0 = Date.now();
     try {
-      const remote = await putOnPrinter(name, buf);
+      const { remote, how } = await putOnPrinter(name, buf);
       console.log(new Date().toISOString() + '  sent ' + name + '  ' + (buf.length/1024).toFixed(0)
-                + 'KB -> ' + CFG.printer.host + remote + '  ' + (Date.now()-t0) + 'ms');
+                + 'KB -> ' + CFG.printer.host + remote + '  (' + how.tls + ' on ' + how.port + ')  '
+                + (Date.now()-t0) + 'ms');
       return json(res, 200, { ok:true, name, path:remote, bytes:buf.length, ms:Date.now()-t0,
         note:'on the card. Start it from the printer\'s screen.' });
     } catch(e){
-      /* Never let the access code out in an error string. */
-      const msg = String(e && e.message || e).split(CFG.printer.code || '\u0000').join('***');
+      const msg = scrub(e);
       console.error(new Date().toISOString() + '  FAILED ' + name + ': ' + msg);
       return json(res, 502, { ok:false, error: msg });
     }
