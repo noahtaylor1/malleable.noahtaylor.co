@@ -2220,7 +2220,7 @@ function potGcode(o, idx){
   L.push('SET_VELOCITY_LIMIT ACCEL='+GC.accelPrint+' ; print accel (flat, whole print)');
   L.push('G92 E0');
   }
-  let prev = null, total = 0, travels = 0, fanOn = false;
+  let prev = null, total = 0, travels = 0, fanOn = false, vol = 0;
   const n = tp.path.length;
   for(let i=0;i<n;i++){
     const p = tp.path[i];
@@ -2262,6 +2262,7 @@ function potGcode(o, idx){
        the floor they have to fill - while the wall carries a whole free
        bead. */
     const aHere = (S.flow > 0 ? area : (p.y <= bTop ? (p.a || aBase) : area))*fScale;
+    vol += aHere*seg;
     L.push('G1 X'+PX(p).toFixed(3)+' Y'+PY(p).toFixed(3)+' Z'+mm(p.y).toFixed(3)
          + ' E'+EOUT(aHere*seg).toFixed(4)+' F'+F);
     prev = p;
@@ -2316,7 +2317,12 @@ function potGcode(o, idx){
   L.push('; retracted '+GC.parkRetract.toFixed(1)+'mm^3 across the '+GC.parkRaise.toFixed(1)+'mm park raise, to Z'+(zEnd+GC.parkRaise).toFixed(3));
   L.push('END_PRINT');
   }
-  L.push('; path length '+total.toFixed(0)+'mm, '+(total*area/1000).toFixed(1)+'cm^3');
+  /* The volume actually asked for, summed off the moves as they were
+     written, not the path length times a wall bead: the floor passes
+     are packed tighter and carry less than a free bead, so multiplying
+     the whole path by the wall's area overstates a potful by about the
+     floor's share of it. */
+  L.push('; path length '+total.toFixed(0)+'mm, '+(vol/1000).toFixed(1)+'cm^3');
   L.push('; estimated printing time (normal mode) = '+hms(secs));
   return L.join('\n')+'\n';
 }
@@ -2339,7 +2345,11 @@ function exportGcode(){
       setTimeout(() => {
         const g = potGcode(o, i);
         if(g){ made++;
-          download('malleable-cl1-pot'+(i+1)+'_ginger_'+ts+'.gcode', new Blob([g], {type:'text/plain'}));
+          /* Named for the machine the file is written for. It used to
+             say ginger whatever it held, which was true when there was
+             only the one machine and is how an X1C file ends up on a
+             paste printer now that there are two. */
+          download('malleable-cl1-pot'+(i+1)+'_'+S.machine+'_'+ts+'.gcode', new Blob([g], {type:'text/plain'}));
         }
         if(i === S.pots.length-1)
           say(made ? made+' gcode file'+(made>1?'s':'')+' saved' : 'Nothing to slice');
