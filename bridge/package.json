@@ -1,0 +1,11 @@
+{
+  "name": "malleable-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Hands a gcode file from the Malleable tools to a printer on this network.",
+  "bin": { "malleable-bridge": "./malleable-bridge.mjs" },
+  "scripts": { "start": "node malleable-bridge.mjs" },
+  "dependencies": { "basic-ftp": "^5.0.5" },
+  "engines": { "node": ">=18" }
+}
