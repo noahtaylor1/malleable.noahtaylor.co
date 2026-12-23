@@ -20,17 +20,22 @@ printf '\n  Malleable bridge\n  ----------------\n\n'
 
 # ── Node ──────────────────────────────────────────────────────────
 if ! command -v node >/dev/null 2>&1; then
-  printf '  Node is not installed, and the bridge is written in it.\n'
-  printf '  Install it with:   brew install node\n'
-  printf '  or from https://nodejs.org (the LTS build).\n'
-  printf '  Then double-click this file again.\n\n'
+  printf '  Node is not installed, and the bridge is written in it.\n\n'
+  printf '  The simplest fix, if you have no Homebrew: go to\n'
+  printf '    https://nodejs.org\n'
+  printf '  download the LTS installer for macOS, and double-click it.\n'
+  printf '  It is an ordinary installer - keep clicking Continue.\n\n'
+  printf '  With Homebrew:   brew install node\n\n'
+  printf '  Then open a NEW Terminal window and double-click this\n'
+  printf '  file again. A window already open will not see it.\n\n'
   read -r -p '  Press return to close. ' _; exit 1
 fi
 NODE="$(command -v node)"
 MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
 if [ "$MAJOR" -lt 18 ]; then
   printf '  Node %s is too old; the bridge needs 18 or newer.\n' "$(node -v)"
-  printf '  Update it with:   brew upgrade node\n\n'
+  printf '  Update it from https://nodejs.org (the LTS installer),\n'
+  printf '  or with Homebrew:   brew upgrade node\n\n'
   read -r -p '  Press return to close. ' _; exit 1
 fi
 printf '  Node %s at %s\n' "$(node -v)" "$NODE"
