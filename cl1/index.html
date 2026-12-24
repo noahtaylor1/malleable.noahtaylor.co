@@ -89,6 +89,16 @@ button,input,select{font:inherit;color:inherit}
 #hint{position:absolute;left:12px;bottom:9px;font-size:11.5px;color:var(--t3);pointer-events:none;user-select:none}
 #perf{position:absolute;right:12px;bottom:9px;font-size:11px;color:var(--t3);pointer-events:none;
   font-variant-numeric:tabular-nums}
+/* The clicked pot, named and measured, in the corner the eye goes to
+   last. It sits over the drawing, so it takes no pointer events and
+   keeps off the bottom right, which the frame counter has. */
+#tag{position:absolute;right:12px;top:10px;pointer-events:none;user-select:none;
+  font-variant-numeric:tabular-nums;text-align:right;line-height:1.35}
+#tag .tg-h{font-size:11px;letter-spacing:.09em;color:var(--t1);font-weight:600}
+#tag .tg-s{font-size:10.5px;letter-spacing:.06em;color:var(--t3);margin-bottom:3px}
+#tag .tg-d{font-size:12.5px;color:var(--t1)}
+#tag .tg-d b{font-weight:600}
+#tag .tg-n{font-size:10.5px;color:var(--t3);margin-top:2px}
 
 #panel{grid-column:3;grid-row:2/4;background:var(--chrome);border-left:1px solid var(--rule);
   overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
@@ -201,6 +211,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
       <svg id="ov" aria-hidden="true"></svg>
       <div id="hint"></div>
       <div id="perf"></div>
+      <div id="tag" hidden></div>
     </div>
   </div>
 
@@ -1388,6 +1399,38 @@ function rulers(){
   rhEl.innerHTML = h; rvEl.innerHTML = v;
 }
 
+/* Rebuilding this every frame would rewrite the same string sixty
+   times a second, so it is only touched when its text changes. */
+let tagWas = '';
+function showTag(){
+  const box = document.getElementById('tag');
+  if(!box) return;
+  const picked = S.pots.map((o, i) => [o, i]).filter(([o]) => S.sel.has(o.id));
+  let html = '';
+  if(picked.length === 1){
+    const [o, i] = picked[0];
+    const z = potSize(o);
+    const kind = o.kind === 'circle' ? 'round' : 'pill';
+    html = `<div class="tg-h">POT ${i+1}</div>`
+         + `<div class="tg-s">${kind}${o.op !== 0 ? ' \u00b7 stamp' : ''}</div>`
+         + `<div class="tg-d"><b>${z.w.toFixed(1)}</b> \u00d7 <b>${z.d.toFixed(1)}</b>`
+         + ` \u00d7 <b>${z.h.toFixed(1)}</b> mm</div>`
+         + `<div class="tg-n">widest ${z.widestAt.toFixed(0)}mm up`
+         + `${S.pots.length > 1 ? ' \u00b7 of '+S.pots.length : ''}</div>`;
+  } else if(picked.length > 1){
+    html = `<div class="tg-h">${picked.length} POTS</div>`
+         + picked.slice(0, 5).map(([o, i]) => {
+             const z = potSize(o);
+             return `<div class="tg-d"><b>${i+1}</b> \u00b7 ${z.w.toFixed(0)} \u00d7 `
+                  + `${z.d.toFixed(0)} \u00d7 ${z.h.toFixed(0)}</div>`;
+           }).join('')
+         + (picked.length > 5 ? `<div class="tg-n">and ${picked.length-5} more</div>` : '');
+  }
+  if(html === tagWas) return;
+  tagWas = html;
+  box.innerHTML = html;
+  box.hidden = !html;
+}
 function overlay(){
   let s = '';
   const hw = PLATE.w/2;                 // still frames the section plane
@@ -1420,6 +1463,31 @@ function overlay(){
     s += `<path d="${foot}" fill="none" stroke="var(--paper)" stroke-width="2.6" opacity=".75"/>`
        + `<path d="${foot}" fill="none" stroke="var(--guide)" stroke-width="1.1" stroke-dasharray="4 3" opacity=".9"/>`;
   }
+
+  /* A number floating over each pot, the same number the file it
+     exports to will carry: pot 3 in the corner is pot3 in the folder.
+     Only worth drawing when there is more than one to tell apart, but
+     a selected pot keeps its badge even on its own, because that is
+     the one the readout is about. */
+  if(S.pots.length > 1 || S.sel.size){
+    S.pots.forEach((o, i) => {
+      if(S.pots.length <= 1 && !S.sel.has(o.id)) return;
+      const k = skel(o), on = S.sel.has(o.id);
+      /* Over the body, not over the rim. A badge at the top of a 115mm
+         pot hangs in the air a long way above anything you can click,
+         and reads as belonging to nothing. Two thirds up sits on the
+         pot in every view and clear of the footprint ring. */
+      const q = worldToScreen((k.ax+k.bx)/2, o.h*0.66, (k.az+k.bz)/2);
+      const r = 9.5;
+      s += `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${r}"`
+         + ` fill="${on ? 'var(--sel)' : 'var(--paper)'}" stroke="${on ? 'var(--paper)' : 'var(--guide)'}"`
+         + ` stroke-width="1.2" opacity="${on ? '1' : '.82'}"/>`
+         + `<text x="${q.x.toFixed(1)}" y="${(q.y+3.6).toFixed(1)}" text-anchor="middle"`
+         + ` font-family="var(--font)" font-size="11" font-weight="600"`
+         + ` fill="${on ? 'var(--paper)' : 'var(--t1)'}">${i+1}</text>`;
+    });
+  }
+  showTag();
 
   // section plane indicator
   if(S.section && S.view !== 'front'){
@@ -3007,6 +3075,32 @@ function preset(name){
 /* Plan radius of a pot at a height, and of a stamp - which with air
    rights carries its widest section straight up and keeps cutting above
    its own rim. */
+/* What the pot actually measures, read off its own profile rather
+   than off its settings: a belly swells past the diameter that was
+   asked for and a taper pulls in from it, so o.dia is the width only
+   of a pot shaped like a tube. Sample the radius up the height and
+   take the widest, which is the ring that decides whether the thing
+   fits anywhere.
+
+   This is the outside of the solid. The size in the gcode header is
+   the centre of the bead, which runs half a bead inside the surface
+   all the way round, so that figure is one bead narrower and one bead
+   shallower than this one. Both are right about different lines.
+
+   A pot that a stamp has pressed into is still measured whole: the
+   envelope is what it occupies on the bed, and working out what a
+   socket took out of it means tracing the field, which is far too
+   slow to do on every frame. */
+function potSize(o){
+  const k = skel(o);
+  let maxR = 0, atY = 0;
+  for(let i=0;i<=64;i++){
+    const y = o.h*i/64, r = radAt(o, y, false);
+    if(r > maxR){ maxR = r; atY = y; }
+  }
+  return { w:(Math.abs(k.bx-k.ax) + 2*maxR)/MM, d:(Math.abs(k.bz-k.az) + 2*maxR)/MM,
+           h:o.h/MM, widestAt:atY/MM };
+}
 function radAt(o, y, asStamp){
   const k = skel(o);
   if(asStamp && !S.air && y > o.h) return -1;
