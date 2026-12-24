@@ -1586,6 +1586,7 @@ const MACHINES = {
     name:'Ginger G1', short:'Ginger', dialect:'klipper',
     eVolumetric:true, filamentDia:0,
     bedTemp:75, zoneTemp:190,            // bed, and all three barrel zones
+    heater:'Barrel', tempMax:280,
     speed:11.0, travelSpeed:11.0, zSpeed:33.3,
     accelPrint:500, accelTravel:1000, scv:3,
     pa:0.30, paSmooth:0.50,
@@ -1624,7 +1625,14 @@ const MACHINES = {
   x1c: {
     name:'Bambu X1C', short:'X1C', dialect:'bambu',
     eVolumetric:false, filamentDia:1.75,
-    material:'Generic PLA', ams:true, amsSlot:'A3', amsClaim:'2A', amsTool:'T2',
+    /* One number for the slot. The printer counts from zero and the
+       lid is labelled from one, and writing both out by hand twice is
+       how they drift apart. */
+    material:'Generic PLA', ams:true, amsIndex:2,
+    /* Not "Nozzle": that row is already the bore the bead comes out
+       of, and two rows of the same name a few lines apart is how the
+       wrong one gets dragged. */
+    heater:'Hotend', tempMax:300,
     bedTemp:60, zoneTemp:220,
     speed:5.0, travelSpeed:500, zSpeed:500,
     accelPrint:500, accelTravel:20000, scv:9,
@@ -1684,6 +1692,13 @@ let GC = MACHINES.ginger;
 
    geometry asks for is divided by what a millimetre of filament holds.
    A volumetric machine's E is already that volume. */
+/* The AMS numbers its slots from zero and its lid labels them from
+   one, so A3 is slot 2 to the firmware: M620 S2A to claim it, T2 to
+   select it, M621 S2A to let it go. Keep the one index and spell the
+   rest out from it. */
+const amsLabel = () => 'A' + ((GC.amsIndex|0) + 1);
+const amsClaim = () => (GC.amsIndex|0) + 'A';
+const amsTool  = () => 'T' + (GC.amsIndex|0);
 const filArea = () => GC.filamentDia > 0 ? Math.PI*(GC.filamentDia/2)*(GC.filamentDia/2) : 1;
 const EOUT = v => GC.eVolumetric ? v : v/filArea();
 /* The lowest the first layer may be set on the machine now switched
@@ -2206,7 +2221,7 @@ function potGcode(o, idx){
   L.push('; Mode: SPIRAL VASE | Nozzle: '+S.beadW.toFixed(1)+'mm laying a '+BW().toFixed(1)+'mm bead | Machine: '+GC.name);
   if(GC.dialect === 'bambu'){
     L.push('; Material: '+GC.material+' | Filament source: '
-      + (GC.ams === false ? 'the spool on the holder, fed straight in - no AMS' : 'AMS slot '+GC.amsSlot)
+      + (GC.ams === false ? 'the spool on the holder, fed straight in - no AMS' : 'AMS slot '+amsLabel())
          + ' | E is a length of '+GC.filamentDia.toFixed(2)+'mm filament, not a volume');
     L.push('; NOTE: simplified safe startup -- does not replicate Bambu\'s proprietary');
     L.push(';       flow/vibration calibration or camera first-layer scan.');
@@ -2256,16 +2271,16 @@ function potGcode(o, idx){
       L.push('G1 Y245');
       L.push('G1 Y265 F3000');
       L.push('M620 M');
-      L.push('M620 S'+GC.amsClaim+' ; claim AMS slot '+GC.amsSlot);
+      L.push('M620 S'+amsClaim()+' ; claim AMS slot '+amsLabel());
       L.push('M109 S'+GC.zoneTemp);
       L.push('G1 X120 F12000');
       L.push('G1 X20 Y50 F12000');
       L.push('G1 Y-3');
-      L.push(GC.amsTool+' ; tool select - triggers the AMS feed');
+      L.push(amsTool()+' ; tool select - triggers the AMS feed');
       L.push('G1 X54 F12000');
       L.push('G1 Y265');
       L.push('M400');
-      L.push('M621 S'+GC.amsClaim+' ; release the AMS claim');
+      L.push('M621 S'+amsClaim()+' ; release the AMS claim');
     }
     L.push('; bed leveling skipped for this print (no G29 emitted)');
     L.push('M109 S'+GC.zoneTemp+' ; wait for nozzle temp');
@@ -2846,6 +2861,14 @@ function buildPanel(){
      the file is written in - the drawing itself does not move. */
   segment(s6,'Machine', Object.keys(MACHINES).map(k=>[k, MACHINES[k].short]),
     ()=>S.machine, v=>setMachine(v));
+  /* Only where there is an AMS to pick a slot in. */
+  if(GC.ams){
+    segment(s6,'Filament', [0,1,2,3].map(i=>[String(i), 'A'+(i+1)]),
+      ()=>String(GC.amsIndex|0), v=>{ GC.amsIndex = +v; buildPanel(); });
+    s6.appendChild(el('div','hint','Slot '+amsLabel()+' on the lid, which the printer calls '
+      + (GC.amsIndex|0) + ': claimed with M620 S'+amsClaim()+', selected with '+amsTool()
+      + '. Load the spool there before you send the file - nothing checks.'));
+  }
   s6.appendChild(el('div','hint', GC.name+' \u00b7 '+S.beadW.toFixed(1)+'mm nozzle laying a '
     + BW().toFixed(1)+'mm bead '+S.beadH.toFixed(2)+'mm tall \u00b7 '
     + (GC.eVolumetric ? 'E as a volume in mm\u00b3'
@@ -2863,8 +2886,12 @@ function buildPanel(){
     v=>(printFeed()/60).toFixed(1)+'mm/s \u00B7 F'+printFeed()+' \u00B7 '+volRate(printFeed()).toFixed(0)+'mm\u00B3/s');
   slider(s6,'Max volume',20,400,10, ()=>GC.maxVol, v=>{GC.maxVol=Math.round(v);},
     v=>Math.round(v)+'mm\u00B3/s ceiling');
-  slider(s6,'Barrel',150,280,5, ()=>GC.zoneTemp, v=>{GC.zoneTemp=Math.round(v);}, v=>Math.round(v)+'\u00B0');
-  slider(s6,'Bed',0,110,5, ()=>GC.bedTemp, v=>{GC.bedTemp=Math.round(v);}, v=>Math.round(v)+'\u00B0');
+  /* The Ginger holds three barrel zones at one temperature and the
+     X1C has a nozzle, so the row is named for whichever is switched
+     on rather than for one of them. */
+  slider(s6, GC.heater || 'Barrel', 150, GC.tempMax || 280, 5,
+    ()=>GC.zoneTemp, v=>{GC.zoneTemp=Math.round(v);}, v=>Math.round(v)+'\u00B0C');
+  slider(s6,'Bed',0,110,5, ()=>GC.bedTemp, v=>{GC.bedTemp=Math.round(v);}, v=>Math.round(v)+'\u00B0C');
   slider(s6,'Park raise',10,250,5, ()=>GC.parkRaise, v=>{GC.parkRaise=Math.round(v);},
     v=>Math.round(v)+'mm \u00B7 '+(GC.parkRetract !== undefined
         ? GC.parkRetract.toFixed(0)+'mm\u00B3 dribbled out over it'
