@@ -314,7 +314,9 @@ const DRMAX  = 48;             // the widest a drawer is made; past it, it is di
 const DRTALL = 12;             // and the tallest; past it, it is a door
 const DRHIGH = 48;             // nor does one go higher off the floor than this; above it, a door
 const REACHUP = 24;            // a door that goes higher and starts above this is pulled from its foot
+const REACH = 78;              // nor is a corner higher than this one to be pulled by
 const DOORW = 30, DOORH = 60;  // the biggest door; past either the chamber stands open
+const SLIM = 24;               // unless it is no wider than this, and then it is as tall as it likes
 const BOTUP  = 3/8;            // the drawer's bottom sits this far up its sides
 const CWMIN = 4, CHMIN = 3;    // the smallest clear chamber
 const WMIN = 12, DMIN = 12, DMAX = 24, HMIN = 5;
@@ -508,7 +510,7 @@ const WEB = 0.08;                          // the least left between two holes
 let loose = 0;                             // hinges there was no room for
 function hang(F, by){
   if(S.t < HINGET) return;
-  const h = F.hi[2]-F.lo[2], n = h < 5 ? 1 : h <= 35.5 ? 2 : h <= 63 ? 3 : h <= 79 ? 4 : 5;
+  const h = F.hi[2]-F.lo[2], n = h < 5 ? 1 : h <= 35.5 ? 2 : h <= 63 ? 3 : h <= 79 ? 4 : h <= 95 ? 5 : 6;
   const m = clamp(h*0.2, 1.25, 3.5), s = F.left ? 1 : -1;     // which way the panel faces the door
   const x = s > 0 ? by.hi[0] : by.lo[0], y = F.hi[1] + PLATE.back;
   const full = [...by.holes.map(q => taken(q.p, q.a, -q.s, faceDeep(), dowD())),
@@ -618,7 +620,7 @@ function build(){
     F.left = L;
     if(S.pull === 'gap'){ if(L) F.hi[0] -= LIP; else F.lo[0] += LIP; }
     /* overhead, the corner to take hold of is the bottom one */
-    if(S.pull === 'corner') F.arc  = [L ? 1 : 0, 0, z1 > DRHIGH + 1e-6 && z0 > REACHUP ? 0 : 1, cornerR(x1-x0, z1-z0)];
+    if(S.pull === 'corner') F.arc  = [L ? 1 : 0, 0, z1 > REACH || z1 > DRHIGH + 1e-6 && z0 > REACHUP ? 0 : 1, cornerR(x1-x0, z1-z0)];
     if(S.pull === 'hole')   F.bore = [L ? x1 - BOREUP - BORE/2 : x0 + BOREUP + BORE/2, 0, (z0+z1)/2];
     hang(F, L ? bd.L : bd.R);
   }
@@ -634,7 +636,7 @@ const runOf  = () => (S.D - S.t*3)*0.82;               // how far one comes out
 const tooTall = n => n.ch - 2*REVEAL > DRTALL + 1e-6;
 const tooHigh = n => n.top - REVEAL > DRHIGH + 1e-6;
 const doorish = n => tooTall(n) ? true : n.as ? n.as === 'door' : n.ch > n.cw + 1e-6 || tooHigh(n);
-const tooBig = n => n.cw - 2*REVEAL > DOORW + 1e-6 || n.ch - 2*REVEAL > DOORH + 1e-6;
+const tooBig = n => n.cw - 2*REVEAL > (n.ch - 2*REVEAL > DOORH + 1e-6 ? SLIM : DOORW) + 1e-6;
 /* whether a chamber has a front, as against whether one was asked for */
 const fronted = n => !!n.dr && !(doorish(n) && tooBig(n));
 const isDoor = n => fronted(n) && doorish(n);
@@ -2295,7 +2297,7 @@ function syncPanel(){
       : 'Inside the drawer: ' + inch(n.cw-r-2*d) + ' × ' + inch(S.D-3*d-REVEAL) + ' × ' + inch(n.ch-r-(S.pull === 'gap' ? LIP : S.pull === 'corner' ? cornerR(n.cw-r, n.ch-r) : 0)-BOTUP-d) + ' in.'
       : 'Open, ' + inch(S.D - (S.back ? d : 0)) + ' in deep.';
     if(tooBig(n) && (tooTall(n) || (n.dr && !fronted(n))))
-      $('h-cell').innerHTML += ' Too big for a door, which stops at ' + DOORW + ' in wide and ' + DOORH + ' in tall. Split it to close it.';
+      $('h-cell').innerHTML += ' Too big for a door, which stops at ' + DOORW + ' in wide, or ' + SLIM + ' in if it is over ' + DOORH + ' in tall. Split it to close it.';
     else if(n.dr && tooTall(n)) $('h-cell').innerHTML += ' Over ' + DRTALL + ' in tall is always a door.';
     else if(isDoor(n) && !n.as && n.ch <= n.cw + 1e-6) $('h-cell').innerHTML += ' More than ' + DRHIGH + ' in off the floor, a front is a door.';
     if(wide) $('h-cell').innerHTML += ' It stays: without it a drawer would be wider than ' + DRMAX + ' in.';
