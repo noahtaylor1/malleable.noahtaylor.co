@@ -133,13 +133,13 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
 #status b{font-weight:500;color:var(--t1)}
 #status span{font-variant-numeric:tabular-nums}
 #st-msg{color:var(--t1);transition:opacity .3s var(--ease);margin-left:auto}
-#zoom{position:absolute;right:10px;top:10px;display:flex;background:var(--chrome);border:1px solid var(--rule);
-  border-radius:2px;cursor:default}
-#zoom button{min-width:30px;height:28px;padding:0 8px;background:none;border:0;border-right:1px solid var(--rule);
+#tools{position:absolute;right:10px;top:10px;display:flex;gap:6px;cursor:default}
+#tools>div{display:flex;background:var(--chrome);border:1px solid var(--rule);border-radius:2px}
+#tools button{min-width:30px;height:28px;padding:0 8px;background:none;border:0;border-right:1px solid var(--rule);
   font-size:12px;font-weight:500;cursor:pointer}
-#zoom button:last-child{border-right:0}
-#zoom button:hover{background:var(--ink);color:var(--paper)}
-#zoom button:focus-visible{outline:1.5px solid var(--ink);outline-offset:1px}
+#tools button:last-child{border-right:0}
+#tools button:hover,#tools button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+#tools button:focus-visible{outline:1.5px solid var(--ink);outline-offset:1px}
 .cut{display:flex;align-items:center;justify-content:center;gap:5px;letter-spacing:0}
 .cut svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4}
 /* the chamber in hand */
@@ -238,7 +238,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
       <canvas id="gl"></canvas>
       <svg id="ov"></svg>
       <div id="hint"></div>
-      <div id="zoom"><button type="button" aria-label="Zoom out">−</button><button type="button" title="Fit to view (F)">Fit</button><button type="button" aria-label="Zoom in">+</button></div>
+      <div id="tools"><div><button type="button" id="blow" aria-pressed="false" title="Draw the pieces apart (E)">Exploded view</button></div><div id="zoom"><button type="button" aria-label="Zoom out">−</button><button type="button" title="Fit to view (F)">Fit</button><button type="button" aria-label="Zoom in">+</button></div></div>
     </div>
   </div>
 
@@ -644,7 +644,7 @@ function build(){
   offsets();
 }
 /* where each piece is drawn, as against where it goes: drawers come
-   forward, and Apart spreads the lot off its own centre so that every
+   forward, and the exploded view spreads the lot off its own centre so that every
    dowel comes clear of its hole */
 const runOf  = () => (S.D - S.t*3)*0.82;               // how far one comes out
 /* which kind of front a chamber takes: a door if it is too tall for a
@@ -808,19 +808,6 @@ function movePanel(node, i, first, exact){
   const sum = node.w[i] + node.w[i+1];
   const v = clamp(exact ? first : Math.round(first*16)/16, m0, sum - m1);
   node.w[i] = v; node.w[i+1] = sum - v;
-}
-/* a chamber's own width or height, typed */
-function setCell(ax, v){
-  const h = sel(); if(!h || !isFinite(v)) return;
-  let at = h;
-  while(at.p && at.p.dir !== ax) at = find(at.p.id);
-  if(!at.p){
-    if(ax === 'x') setDim('W', v + 2*S.t); else setDim('H', v + 2*S.t + S.foot);
-    return;
-  }
-  const { p, i } = at; hold(p);
-  if(i < p.kids.length-1) movePanel(p, i, v);
-  else movePanel(p, i-1, p.w[i-1] + p.w[i] - v);
 }
 function setDrawer(on){
   const h = sel(); if(!h) return;
@@ -2233,8 +2220,6 @@ function buildPanel(){
   const g3 = el('div','grid2'); g3.style.margin = '0 0 7px';
   button(g3, 'Remove chamber', removeSel, 'Take out what is picked (Delete)').id = 'b-rm';
   sc.appendChild(g3);
-  figure(sc, 'cw', 'Clear width', 'in', () => sel() ? sel().n.cw : 0, v => setCell('x', v), 0.0625);
-  figure(sc, 'ch', 'Clear height', 'in', () => sel() ? sel().n.ch : 0, v => setCell('z', v), 0.0625);
   const hc = el('p','hint',''); hc.id = 'h-cell'; sc.appendChild(hc);
 
   const sg = sect('All chambers');
@@ -2257,12 +2242,9 @@ function buildPanel(){
 
   const s2 = sect('View');
   seg(s2, 'view', '', [['Iso','iso',goIso],['Front','F',() => goFace('F')],['End','R',() => goFace('R')],['Plan','plan',goPlan]]);
-  const lab = t => { const r = el('div','row'); r.style.margin = '6px 0 0'; r.appendChild(el('label',null,t)); s2.appendChild(r); };
-  lab('Fronts open');
+  const lr = el('div','row'); lr.style.margin = '6px 0 0'; lr.appendChild(el('label',null,'Fronts open')); s2.appendChild(lr);
   const so = slider(s2, 'open', 'Fronts open', v => { shutting = null; for(const n of leaves()) if(n.dr) n.o = v; repose(); reframe(); });
-  lab('Pieces apart');
-  const sa = slider(s2, 'apart', 'Pieces apart', v => { S.apart = v; repose(); reframe(); });
-  for(const x of [so, sa]){ x.min = 0; x.max = 1; x.value = 0; }
+  so.min = 0; so.max = 1; so.value = 0;
 
   const sf = sect('Finish'), swg = el('div','swg'); swg.id = 'swatches';
   FIN.forEach((c, i) => {
@@ -2302,8 +2284,7 @@ function syncPanel(){
   put('t', trim(S.t));
   const g = gridNow(); put('gx', g ? g[0] : ''); put('gz', g ? g[1] : '');
   const h = sel();
-  put('cw', h ? trim(h.n.cw) : ''); put('ch', h ? trim(h.n.ch) : '');
-  for(const b of [$('b-x'), $('b-z'), $('n-cw'), $('n-ch'), ...$('seg-dr').children]) b.disabled = !h;
+  for(const b of [$('b-x'), $('b-z'), ...$('seg-dr').children]) b.disabled = !h;
   pick('dr', !h ? null : !fronted(h.n) ? 'open' : isDoor(h.n) ? 'door' : 'drawer');
   const eg = edge();
   const can = eg || (h && h.p), wide = can && !dragging && tooWide();
@@ -2313,7 +2294,6 @@ function syncPanel(){
   pick('all', dr === all.length ? true : dr === 0 ? false : null);
   pick('pull', S.pull); pick('back', S.back); pick('sheet', S.sheet);
   pick('view', S.plan ? 'plan' : S.face || (atIso() ? 'iso' : null));
-  $('s-apart').value = S.apart;
   const shape = n => n.kids ? n.dir + '(' + n.kids.map(shape).join() + ')' : n.dr ? 'd' : 'o';
   [...$('presets').children].forEach((b,i) => {
     const p = PRESETS[i];
@@ -2385,6 +2365,17 @@ function shut(dt){
   $('s-open').value = 0;
   if(!leaves().some(n => n.o)) reframe();
 }
+/* the exploded view, on or off, and one step of the way there */
+let blown = false;
+function blow(){
+  blown = !blown; press($('blow'), blown);
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches) blast(1);
+}
+function blast(dt){
+  const to = blown ? 1 : 0;
+  S.apart = Math.abs(to - S.apart) < 0.004 ? to : ease(S.apart, to, dt, 0.11);
+  repose(); reframe();
+}
 let prev = performance.now();
 const ease = (c,t,dt,tau) => Math.abs(t-c) < 1e-5 ? t : c + (t-c)*(1 - Math.exp(-dt/tau));
 let slow = 0, wasMoving = false;
@@ -2402,6 +2393,7 @@ function frame(t){
   A.az = ease(A.az, S.az, dt, tau); A.el = ease(A.el, S.el, dt, tau);
   for(const k of ['scale','tx','ty','tz']) A[k] = near ? ease(A[k], S[k], dt, near) : S[k];
   if(shutting) shut(Math.max(dt, gone));     // by the clock, however slow the frames
+  if(S.apart !== (blown ? 1 : 0)) blast(Math.max(dt, gone));
   try{ draw(); rulers(); overlay(); }
   catch(err){ if(!frame.cried){ frame.cried = true; console.error(err); say('Something went wrong drawing that frame'); } }
   requestAnimationFrame(frame);
@@ -2426,6 +2418,7 @@ addEventListener('keydown', e => {
   else if(k === '+' || k === '=') zoomAt(1/1.3, vw/2, vh/2);
   else if(k === '-') zoomAt(1.3, vw/2, vh/2);
   else if(k === 'p') goPlan();
+  else if(k === 'e') blow();
   else if(k === 'd'){ const h = sel(); if(h) setDrawer(!fronted(h.n)); }
   else if(k === 'v') splitSel('x');
   else if(k === 'h') splitSel('z');
@@ -2445,8 +2438,9 @@ addEventListener('resize', () => {
 new ResizeObserver(() => { resize(); if(!userFramed) fitView(); }).observe(viewEl);
 /* the zoom, for a hand with no wheel */
 const zb = $('zoom');
-zb.addEventListener('pointerdown', e => e.stopPropagation());
-zb.addEventListener('dblclick', e => e.stopPropagation());
+$('tools').addEventListener('pointerdown', e => e.stopPropagation());
+$('tools').addEventListener('dblclick', e => e.stopPropagation());
+$('blow').onclick = blow;
 zb.children[0].onclick = () => zoomAt(1.3, vw/2, vh/2);
 zb.children[1].onclick = () => fitView();
 zb.children[2].onclick = () => zoomAt(1/1.3, vw/2, vh/2);
