@@ -238,7 +238,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
       <canvas id="gl"></canvas>
       <svg id="ov"></svg>
       <div id="hint"></div>
-      <div id="tools"><div><button type="button" id="ajar" aria-pressed="false" title="Open every drawer and door (O)">Open cabinet</button><button type="button" id="blow" aria-pressed="false" title="Draw the pieces apart (E)">Exploded view</button></div><div id="zoom"><button type="button" aria-label="Zoom out">−</button><button type="button" title="Fit to view (F)">Fit</button><button type="button" aria-label="Zoom in">+</button></div></div>
+      <div id="tools"><div><button type="button" id="ajar" aria-pressed="false" title="Every drawer and door open, and kept open while you work inside (O)">Open cabinet</button><button type="button" id="blow" aria-pressed="false" title="Draw the pieces apart (E)">Exploded view</button></div><div id="zoom"><button type="button" aria-label="Zoom out">−</button><button type="button" title="Fit to view (F)">Fit</button><button type="button" aria-label="Zoom in">+</button></div></div>
     </div>
   </div>
 
@@ -1917,7 +1917,7 @@ function drop(){
       }
       else if(g && g.edge){ S.sel = S.sub = 0; S.edge = g.edge; }
       else if(g){ if(g.faceKey) goFace(g.faceKey); else goPlan(); }
-      else { S.sel = S.sub = 0; S.edge = null; }   // off the object: let go
+      else { S.sel = S.sub = 0; S.edge = null; if(!agape) send(leaves(), 0); }   // off the object: let go, and shut what was opened by hand
     }
     else if(d.kind === 'dim' || d.kind === 'panel'){ snap(); reframe(); sync(); }
   }
@@ -2394,7 +2394,7 @@ function buildPanel(){
   const s2 = sect('View');
   seg(s2, 'view', '', [['Iso','iso',goIso],['Front','F',() => goFace('F')],['End','R',() => goFace('R')],['Plan','plan',goPlan]]);
   const lr = el('div','row'); lr.style.margin = '6px 0 0'; lr.appendChild(el('label',null,'Fronts open')); s2.appendChild(lr);
-  const so = slider(s2, 'open', 'Fronts open', v => { going.clear(); agape = v > 0.5; press($('ajar'), agape); for(const n of leaves()) if(n.dr) n.o = v; repose(); reframe(); });
+  const so = slider(s2, 'open', 'Fronts open', v => { going.clear(); if(!v && agape){ agape = false; press($('ajar'), false); } for(const n of leaves()) if(n.dr) n.o = v; repose(); reframe(); });
   so.min = 0; so.max = 1; so.value = 0;
 
   const sf = sect('Finish'), swg = el('div','swg'); swg.id = 'swatches';
@@ -2497,7 +2497,7 @@ function syncPanel(){
 function setHint(){
   $('hint').textContent = glErr ? 'The view could not be built here: ' + glErr
     : innerWidth <= 880 ? 'Tap a chamber or panel to pick it, off it to let go — pull a drawer to open it — drag to turn.'
-    : 'Click a chamber or a panel to pick it, off the object to let go, twice to put a front in or take it out. Pull a front to open it, a panel to move it (Alt to stop it catching), a side or the top to resize.';
+    : 'Click a chamber or a panel to pick it, off the object to let go and shut everything, twice to put a front in or take it out. Pull a front to open it, a panel to move it (Alt to stop it catching), a side or the top to resize.';
 }
 function sync(){
   syncOpts();
