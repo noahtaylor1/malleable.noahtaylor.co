@@ -19,7 +19,7 @@ rigs the CT1 page is generated from.
 The index page builds each preview from what the tool itself does — CT1's
 two sections are tessellated out of `tools/specs/ct1.json`, CL1 runs its
 own `vases` preset, PL1 opens on 420 × 200 × 160 at 7°, SC1 is the
-seven panels of the piece it opens on.
+panels and fronts of the piece it opens on.
 
 ## Going live
 
