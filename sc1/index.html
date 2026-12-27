@@ -145,6 +145,8 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
 #ov .halo{fill:none;stroke:var(--paper);stroke-width:7;stroke-linejoin:round;opacity:.85}
 #ov .mark{fill:var(--ink);fill-opacity:.07;stroke:var(--ink);stroke-width:3;stroke-linejoin:round;
   animation:pulse 1.8s ease-in-out infinite}
+#ov .guide path{fill:none;stroke:var(--paper);stroke-width:4.5}
+#ov .guide path+path{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:5 4}
 #ov .edge .mark{fill-opacity:.85;animation-name:pulse-edge}
 @keyframes pulse-edge{50%{fill-opacity:.35;stroke-width:4.4}}
 @keyframes pulse{50%{fill-opacity:.2;stroke-width:4.4}}
@@ -777,11 +779,11 @@ function gridNow(){
   return even(t.w) && u[0] && u.every(v => v === u[0]) ? [u.length, u[0]] : null;
 }
 /* a panel moved: one neighbour gains what the other loses */
-function movePanel(node, i, first){
+function movePanel(node, i, first, exact){
   hold(node);
   const m0 = minOf(node.kids[i], node.dir), m1 = minOf(node.kids[i+1], node.dir);
   const sum = node.w[i] + node.w[i+1];
-  const v = clamp(Math.round(first*16)/16, m0, sum - m1);
+  const v = clamp(exact ? first : Math.round(first*16)/16, m0, sum - m1);
   node.w[i] = v; node.w[i+1] = sum - v;
 }
 /* a chamber's own width or height, typed */
@@ -1327,19 +1329,27 @@ function bounds(){
 let stale = true;                        // the mesh is behind the pieces
 function remake(){ build(); divideWide(); job = null; stale = true; dirty = true; }
 function repose(){ offsets(); stale = true; dirty = true; }
-function upload(){
-  stale = false;
+/* All the shadows are a lot to draw again sixty times a second. While the
+   piece is being moved a few are done each frame, the lamp's first and
+   the sky's by turns, and the lot once it is still. A shadow not yet
+   done keeps the view it was drawn from, so it is late, never torn. */
+let owed = false, lastUp = -1e9, turn_ = 0;
+function upload(whole){
+  const now = performance.now(), quick = !whole && G.L && (now - lastUp < 150 || (drag && drag.moved > 3));
+  stale = false; owed = !!quick; lastUp = now;
   const tri = [], lin = [];
   for(const p of parts) plate(p, tri, lin, S.apart > 0.01);
   fillMesh(G.solid, tri); fillMesh(G.lines, lin);
   const { lo, hi } = bounds();
   const c = lo.map((v,k) => (v+hi[k])/2), R = Math.hypot(...lo.map((v,k) => hi[k]-v))/2*1.02 + 0.5;
-  const L = new Float32Array(NL*12);
+  const L = quick ? G.L : new Float32Array(NL*12), few = 5;
+  if(quick) turn_++;
   gl.bindFramebuffer(gl.FRAMEBUFFER, G.fbo);
   gl.viewport(0,0,SMAP,SMAP);
   gl.useProgram(G.depth); gl.bindVertexArray(G.solid.vao);
   gl.disable(gl.POLYGON_OFFSET_FILL);
   LIGHTS.forEach((d, i) => {
+    if(quick && (i < NKEY ? (i + turn_) % 2 : (i - NKEY + turn_*few) % NSKY >= few)) return;
     const r = unit(cross(Math.abs(d[2]) > 0.95 ? [0,1,0] : [0,0,1], d)), u = cross(d, r);
     [r, u, d.map(v => -v)].forEach((ax, k) => {
       L.set([ax[0]/R, ax[1]/R, ax[2]/R, -(ax[0]*c[0]+ax[1]*c[1]+ax[2]*c[2])/R], i*12+k*4); });
@@ -1405,9 +1415,10 @@ function draw(){
   if(!ok) return;
   const b = basis(), c = themeColors();
   const key = [cvs.width, cvs.height, A.az, A.el, A.scale, A.tx, A.ty, A.tz, S.col, c.paper, c.ink].join();
-  if(!dirty && !stale && key === drawn) return;
+  const due = owed && !stale && performance.now() - lastUp > 120;
+  if(!dirty && !stale && !due && key === drawn) return;
   drawn = key; dirty = false;
-  if(stale) upload();
+  if(stale || due) upload(due);
   gl.viewport(0,0,cvs.width,cvs.height);
   const bg = c.paper.map((v,k) => v + (c.ink[k]-v)*0.075);
   gl.clearColor(bg[0],bg[1],bg[2],1);
@@ -1668,16 +1679,70 @@ addEventListener('pointermove', e => {
     if(!userFramed) S.scale = Math.max(S.scale, fitOf(bounds(), S.az, S.el).scale*0.86);
     return;
   }
-  const pp = drag.pp, w = pp.n > 1e-9 ? (dx*pp.x + dy*pp.y)/pp.n : 0, g = drag.g;
+  drag.at = { dx, dy, free:e.altKey };             // taken up at the next frame
+});
+/* what is being pulled, brought to where the hand is: once a frame,
+   however often the hand reports */
+function haul(){
+  if(!drag || !drag.at) return;
+  const { dx, dy, free } = drag.at, pp = drag.pp, g = drag.g; drag.at = null;
+  const w = pp.n > 1e-9 ? (dx*pp.x + dy*pp.y)/pp.n : 0;
   if(g.kind === 'open'){
-    { const n = find(g.leaf).n; n.o = clamp(drag.v0 + w/(isDoor(n) ? n.cw : runOf()), 0, 1); }
+    const n = find(g.leaf).n; n.o = clamp(drag.v0 + w/(isDoor(n) ? n.cw : runOf()), 0, 1);
     repose(); return;
   }
   if(g.kind === 'dim') setDim(g.key, drag.v0 + w*g.gain);
-  else movePanel(find(g.node).n, g.i, drag.v0 + w);
+  else {
+    const n = find(g.node).n, c = free ? null : catchAt(n, g.i, drag.v0 + w, Math.sqrt(pp.n));
+    const was = drag.caught; drag.caught = c;
+    if(c) movePanel(n, g.i, c.v, true); else movePanel(n, g.i, drag.v0 + w);
+    if(c && (!was || was.v !== c.v)) say(c.line ? (c.mid ? 'In line, and in the middle' : 'In line') : 'In the middle');
+  }
   remake(); sync();
-});
+}
+/* Where a panel being slid would sooner be: in line with any other that
+   runs the same way, or in the middle of its own gap. 'want' is the room
+   before it, and px how many pixels an inch is. Hold Alt to go free. */
+function catchAt(n, i, want, px){
+  const own = parts.find(p => p.role === 'div' && p.node === n.id && p.i === i);
+  if(!own || !n.size || px < 0.5) return null;
+  const a = own.n, start = own.lo[a] - n.size[i], sum = n.size[i] + n.size[i+1];
+  const lo = minOf(n.kids[i], n.dir), hi = sum - minOf(n.kids[i+1], n.dir), moving = new Set();
+  for(const k of [n.kids[i], n.kids[i+1]]) walk(k, q => moving.add(q.id));     // these move with it
+  const at = [{ v:sum/2, mid:true }];
+  for(const p of parts) if(p !== own && p.n === a && (p.role === 'leg' || (p.role === 'div' && !moving.has(p.node))))
+    at.push({ v:p.lo[a] - start, line:true });
+  let best = null;
+  for(const c of at){
+    if(c.v < lo - 1e-6 || c.v > hi + 1e-6) continue;
+    const held = drag && drag.caught && Math.abs(drag.caught.v - c.v) < 1e-6;
+    const d = Math.abs(c.v - want), tol = Math.min((held ? 11 : 8)/px, 2);
+    if(d > tol) continue;
+    if(best && Math.abs(best.v - c.v) < 1e-3){ best.mid = best.mid || c.mid; best.line = best.line || c.line; if(c.line) best.v = c.v; }
+    else if(!best || d < best.d) best = { ...c, d, node:n.id, i };
+  }
+  return best;
+}
+/* the lines that say what it has caught on */
+function guides(){
+  const c = drag && drag.caught, own = c && parts.find(p => p.role === 'div' && p.node === c.node && p.i === c.i);
+  if(!own) return '';
+  const a = own.n, b = 2 - a, y = basis().fwd[1] > 0 ? -S.D/2 : S.D/2, z = own.lo[a] + S.t/2;
+  const pt = (u, v) => { const q = [0, y, 0]; q[a] = u; q[b] = v; return project(q).map(k => k.toFixed(1)).join(' '); };
+  let d = '';
+  if(c.line){
+    const row = parts.filter(p => p.n === a && (p.role === 'div' || p.role === 'leg') && Math.abs(p.lo[a] - own.lo[a]) < 1e-3);
+    d += 'M' + pt(z, Math.min(...row.map(p => p.lo[b])) - 2) + 'L' + pt(z, Math.max(...row.map(p => p.hi[b])) + 2);
+  }
+  if(c.mid){                               // the two halves, measured
+    const n = find(c.node).n, m = (own.lo[b]+own.hi[b])/2, k = Math.min(1.2, (own.hi[b]-own.lo[b])/6);
+    for(const [u, v] of [[own.lo[a] - n.size[c.i], own.lo[a]], [own.hi[a], own.hi[a] + n.size[c.i+1]]])
+      d += 'M' + pt(u, m) + 'L' + pt(v, m) + 'M' + pt(u, m-k) + 'L' + pt(u, m+k) + 'M' + pt(v, m-k) + 'L' + pt(v, m+k);
+  }
+  return d;
+}
 function drop(){
+  haul();
   if(!drag){ dragging = false; return; }
   const d = drag; drag = null; dragging = false;
   if(d.kind !== 'pan'){
@@ -1720,10 +1785,13 @@ viewEl.addEventListener('wheel', e => {
   big ? hands(0.03) : hands(0);
 }, { passive:false });
 /* the chamber in hand, marked at its mouth */
-ovEl.innerHTML = '<g visibility="hidden"><polygon class="halo"/><polygon class="mark"/></g>';
-const markEl = ovEl.firstChild;
+ovEl.innerHTML = '<g visibility="hidden"><polygon class="halo"/><polygon class="mark"/></g><g class="guide" visibility="hidden"><path/><path/></g>';
+const markEl = ovEl.firstChild, guideEl = ovEl.lastChild;
 let marked = '';
+let guided = '';
 function overlay(){
+  const gd = guides();
+  if(gd !== guided){ guided = gd; for(const g of guideEl.children) g.setAttribute('d', gd || 'M0 0'); guideEl.setAttribute('visibility', gd ? 'visible' : 'hidden'); }
   let q = null;
   const c = cells.find(k => k.n.id === S.sel), e = edge(), way = basis().fwd[1];
   if(S.apart > 0.01 || Math.abs(way) < 0.02) q = null;
@@ -1890,6 +1958,7 @@ function sheetPal(hex){
 }
 
 function savePNG(){
+  if(owed || stale) upload(true);
   dirty = true; draw();
   cvs.toBlob(b => { if(b){ download('malleable-sc1.png', b); say('PNG out'); } }, 'image/png');
 }
@@ -1925,7 +1994,8 @@ function sheetSVG(){
   /* the photograph, cut to its own proportions */
   const sx = W - M - 470, cardW = sx - M - 92;
   try {
-    dirty = true; draw();
+    if(owed || stale) upload(true);
+  dirty = true; draw();
     let src = cvs;
     if(cvs.width > 1600){
       src = document.createElement('canvas'); src.width = 1600;
@@ -2253,7 +2323,7 @@ function syncPanel(){
 function setHint(){
   $('hint').textContent = glErr ? 'The view could not be built here: ' + glErr
     : innerWidth <= 880 ? 'Tap a chamber or panel to pick it, off it to let go — pull a drawer to open it — drag to turn.'
-    : 'Click a chamber or a panel to pick it, off the object to let go and shut everything, twice to put a front in or take it out. Pull a front to open it, a panel to move it, a side or the top to resize.';
+    : 'Click a chamber or a panel to pick it, off the object to let go and shut everything, twice to put a front in or take it out. Pull a front to open it, a panel to move it (Alt to stop it catching), a side or the top to resize.';
 }
 function sync(){
   syncOpts();
@@ -2280,11 +2350,13 @@ const ease = (c,t,dt,tau) => Math.abs(t-c) < 1e-5 ? t : c + (t-c)*(1 - Math.exp(
 let slow = 0, wasMoving = false;
 function frame(t){
   const gone = (t-prev)/1000, dt = Math.min(0.05, gone) || 0.016; prev = t;
+  const pulled = !!drag && drag.moved > 3 && drag.kind !== 'orbit' && drag.kind !== 'pan';
   const hand = t - handAt < 160, orbit = !!drag && drag.kind === 'orbit';
-  const moving = hand || (orbit && drag.moved > 3) || Math.abs(A.scale/S.scale - 1) > 1e-3 || Math.abs(A.az - S.az) + Math.abs(A.el - S.el) > 1e-3;
+  const moving = hand || pulled || (orbit && drag.moved > 3) || Math.abs(A.scale/S.scale - 1) > 1e-3 || Math.abs(A.az - S.az) + Math.abs(A.el - S.el) > 1e-3;
   /* three slow frames running, and it is drawn coarser till it stops */
   slow = moving && wasMoving && gone > 0.026 ? slow + 1 : moving ? Math.max(0, slow - 0.25) : 0;
   coarse = moving && (coarse || slow >= 3); wasMoving = moving;
+  haul();
   resize();
   const tau = orbit ? 0.02 : 0.12, near = hand ? handTau : 0.05;
   A.az = ease(A.az, S.az, dt, tau); A.el = ease(A.el, S.el, dt, tau);
