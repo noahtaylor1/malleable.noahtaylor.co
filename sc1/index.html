@@ -308,13 +308,17 @@ const IN = 25.4;
 const REVEAL = 1/16;           // round a drawer, on every side
 const LIP    = 1;              // what a finger gap takes off the top of a drawer
 const FILLET = 2;              // the corner pull: a radius on the top right of a drawer, the opening side of a door
-const BORE = 1, BOREUP = 1/2;  // the hole pull: across, and down from the top of the drawer
+/* The scoop pull: a dip in the edge, 4 in along and 1 deep, easing in and
+   out. It is three arcs of one radius, each running into the next. */
+const DIP = { L:4, D:1 };
+const DIPPED = [[-2, 0, Math.tan(Math.atan2(4,3)/4)], [-1, 0.5, -0.5], [1, 0.5, Math.tan(Math.atan2(4,3)/4)], [2, 0, 0]];
+const dipK = (along, deep) => Math.min(1, along*0.7/DIP.L, deep*0.3/DIP.D);   // smaller on a small front
+const TALL = 24;               // a door taller than this has the scoop where the rest have the corner
+const HANDUP = 60;             // and no higher off the floor than this, if the door comes down to it
 const cornerR = (w, h) => Math.min(FILLET, w*0.45, h*0.45);   // less on a small front
 const DRMAX  = 48;             // the widest a drawer is made; past it, it is divided
 const DRTALL = 12;             // and the tallest; past it, it is a door
 const DRHIGH = 48;             // nor does one go higher off the floor than this; above it, a door
-const REACHUP = 24;            // a door that goes higher and starts above this is pulled from its foot
-const REACH = 78;              // nor is a corner higher than this one to be pulled by
 const DOORW = 30, DOORH = 60;  // the biggest door; past either the chamber stands open
 const SLIM = 24;               // unless it is no wider than this, and then it is as tall as it likes
 const BOTUP  = 3/8;            // the drawer's bottom sits this far up its sides
@@ -371,7 +375,7 @@ const PRESETS = [
 
 const S = {
   W:41.25, D:18, H:18, foot:5.25, t:0.75,
-  sheet:'4x8', back:true, pull:'corner',
+  sheet:'4x8', back:true, pull:'scoop',
   tree:null, sel:0, edge:null,       // a chamber in hand, or a panel between two
   apart:0,                       // the pieces drawn off one another
   face:null, plan:false, col:null,
@@ -608,7 +612,7 @@ function build(){
       F.arc = [1, 0, 1, R];                                    // which end of x, y, z
       for(const p of [K, s0, s1]) p.hi[2] = z1 - R;
     }
-    if(S.pull === 'hole') F.bore = [(a0+a1)/2, 0, z1 - BOREUP - BORE/2];
+    if(S.pull === 'scoop') F.dip = { ax:2, end:1, at:(a0+a1)/2, k:dipK(a1-a0, z1-z0) };
     for(const p of [s0,s1]){ join(F,p); join(K,p); }
     for(const p of [F,K,s0,s1]) join(p, bt);
   };
@@ -620,8 +624,11 @@ function build(){
     F.left = L;
     if(S.pull === 'gap'){ if(L) F.hi[0] -= LIP; else F.lo[0] += LIP; }
     /* overhead, the corner to take hold of is the bottom one */
-    if(S.pull === 'corner') F.arc  = [L ? 1 : 0, 0, z1 > REACH || z1 > DRHIGH + 1e-6 && z0 > REACHUP ? 0 : 1, cornerR(x1-x0, z1-z0)];
-    if(S.pull === 'hole')   F.bore = [L ? x1 - BOREUP - BORE/2 : x0 + BOREUP + BORE/2, 0, (z0+z1)/2];
+    if(S.pull === 'scoop' || S.pull === 'corner' && z1-z0 > TALL + 1e-6){
+      const k = dipK(z1-z0, x1-x0);
+      F.dip = { ax:0, end:L ? 1 : 0, at:Math.max(z0 + DIP.L*k*0.75, Math.min((z0+z1)/2, HANDUP)), k };
+    }
+    else if(S.pull === 'corner') F.arc = [L ? 1 : 0, 0, z1 > DRHIGH + 1e-6 ? 0 : 1, cornerR(x1-x0, z1-z0)];
     hang(F, L ? bd.L : bd.R);
   }
   offsets();
@@ -907,6 +914,11 @@ function applyPreset(p){
    Each piece laid flat, drilled side up, grain along the sheet; then the
    pieces packed; then the lot written out as a DXF.
    ══════════════════════════════════════════════════════════════════ */
+/* the pull in a piece, on the plane of two of its axes: which end of each
+   a rounded corner is at, or which edge a dip is in, and how far along */
+const pulled = (p, g, o) => ({
+  arc:p.arc && { u:p.arc[g], v:p.arc[o], R:p.arc[3] },
+  dip:p.dip && { ax:p.dip.ax === g ? 0 : 1, end:p.dip.end, at:p.dip.at - p.lo[p.dip.ax === g ? o : g], k:p.dip.k } });
 function flat(p){
   const g = p.g, n = p.n, o = 3 - g - n;
   const U = p.hi[g]-p.lo[g], V = p.hi[o]-p.lo[o];
@@ -921,29 +933,41 @@ function flat(p){
     ends  = ends.map(h => ({ u:U-h.u, v:h.v, du:-h.du, dv:h.dv }));
   }
   const back = all.length && all.every(h => h.s !== right);
-  const arc  = p.arc && { u:back ? 1-p.arc[g] : p.arc[g], v:p.arc[o], R:p.arc[3] };
-  const bu   = p.bore && p.bore[g]-p.lo[g];
-  const bore = p.bore && { u:back ? U-bu : bu, v:p.bore[o]-p.lo[o] };
+  const { arc, dip } = pulled(p, g, o);
+  if(back){                                // turned over, left for right
+    if(arc) arc.u = 1-arc.u;
+    if(dip){ if(dip.ax) dip.at = U-dip.at; else dip.end = 1-dip.end; }
+  }
   const by = (a,b) => (a.side||'') < (b.side||'') ? -1 : (a.side||'') > (b.side||'') ? 1
     : Math.abs(a.u-b.u) > 1e-6 ? a.u-b.u : a.v-b.v;
   holes.sort(by); ends.sort(by);
-  return { p, name:p.name, U, V, holes, ends, arc, bore, two:holes.some(h => h.side === 'B') };
+  return { p, name:p.name, U, V, holes, ends, arc, dip, two:holes.some(h => h.side === 'B') };
 }
 /* a quarter turn, which is not a flip: the drilled side stays up */
 const turn = q => ({ ...q, U:q.V, V:q.U, turned:true,
-  arc:q.arc && { u:1-q.arc.v, v:q.arc.u, R:q.arc.R }, bore:q.bore && { u:q.V-q.bore.v, v:q.bore.u },
+  arc:q.arc && { u:1-q.arc.v, v:q.arc.u, R:q.arc.R }, dip:q.dip && (q.dip.ax ? { ...q.dip, ax:0, end:1-q.dip.end } : { ...q.dip, ax:1, at:q.V-q.dip.at }),
   holes:q.holes.map(h => ({ ...h, u:q.V-h.v, v:h.u })),
   ends:q.ends.map(h => ({ u:q.V-h.v, v:h.u, du:-h.dv, dv:h.du })) });
-/* the outline, anticlockwise; a point marked round runs to the next on a
-   quarter circle */
+/* the outline, anticlockwise: where each point is and how far the run to
+   the next one bulges, which is the tangent of a quarter of its arc, and
+   negative where it hollows */
 function outline(q){
-  const o = [];
-  for(const [u,v,iu,iv,ou,ov] of [[0,0,0,1,1,0],[1,0,-1,0,0,1],[1,1,0,-1,-1,0],[0,1,1,0,0,-1]]){
-    const x = u*q.U, y = v*q.V, a = q.arc;
-    if(a && a.u === u && a.v === v) o.push([x+iu*a.R, y+iv*a.R, true], [x+ou*a.R, y+ov*a.R]);
-    else o.push([x, y]);
-  }
+  const o = [], a = q.arc, d = q.dip, edge = d ? (d.ax ? (d.end ? 2 : 0) : d.end ? 1 : 3) : -1;
+  [[0,0,0,1,1,0],[1,0,-1,0,0,1],[1,1,0,-1,-1,0],[0,1,1,0,0,-1]].forEach(([u,v,iu,iv,ou,ov], i) => {
+    const x = u*q.U, y = v*q.V;
+    if(a && a.u === u && a.v === v) o.push([x+iu*a.R, y+iv*a.R, Math.tan(Math.PI/8)], [x+ou*a.R, y+ov*a.R, 0]);
+    else o.push([x, y, 0]);
+    if(i === edge) for(const [t, deep, b] of DIPPED){          // along the edge, and in from it
+      const m = d.at + t*d.k*(ou+ov), e = deep*d.k;
+      o.push(d.ax ? [m, y + ou*e, b] : [x - ov*e, m, b]);
+    }
+  });
   return o;
+}
+/* the radius of one of those, and its middle */
+function arcOf(a, b){
+  const t = a[2], dx = b[0]-a[0], dy = b[1]-a[1], h = (1/t - t)/4;
+  return { R:Math.hypot(dx,dy)*(1+t*t)/(4*Math.abs(t)), c:[(a[0]+b[0])/2 - dy*h, (a[1]+b[1])/2 + dx*h] };
 }
 function cutlist(){
   const groups = new Map(), out = [], big = [];
@@ -952,7 +976,7 @@ function cutlist(){
   for(const p of parts){
     let q = flat(p);
     if(!ok(q)){ const w = turn(q); if(ok(w)) q = w; else q.big = true; }
-    const key = [q.name, r(q.U), r(q.V), q.arc ? [q.arc.u, q.arc.v, r(q.arc.R)] : '', q.bore ? [r(q.bore.u), r(q.bore.v)] : '', ...q.holes.map(h => h.side+r(h.u)+r(h.v)+(h.kind||'')),
+    const key = [q.name, r(q.U), r(q.V), q.arc ? [q.arc.u, q.arc.v, r(q.arc.R)] : '', q.dip ? [q.dip.ax, q.dip.end, r(q.dip.at), r(q.dip.k)] : '', ...q.holes.map(h => h.side+r(h.u)+r(h.v)+(h.kind||'')),
       ...q.ends.map(h => 'E'+r(h.u)+r(h.v))].join('|');
     let g = groups.get(key);
     if(!g){ g = { no:groups.size+1, name:q.name, U:q.U, V:q.V, qty:0, big:!!q.big, two:q.two }; groups.set(key, g); }
@@ -1011,7 +1035,7 @@ function dxf(){
   const lay = h => h.kind ? h.kind + '_' + h.side + own[h.kind] : h.side === 'A' ? LA : LB;
   const extra = [['CUP','A',30],['CUP','B',32],['PLATE','A',4],['PLATE','B',140]].filter(([k,s]) =>
     J.flats.some(q => q.holes.some(h => h.kind === k && h.side === s))).map(([kind,side,c]) => [lay({ kind, side }), c]);
-  const LAY = [['SHEET',8],['CUT',1],['CUT_INSIDE',2],[LA,5],[LB,3],[LE,6],...extra,['LABEL',7]];
+  const LAY = [['SHEET',8],['CUT',1],[LA,5],[LB,3],[LE,6],...extra,['LABEL',7]];
   const o = [];
   const w = (...a) => { for(let i=0;i<a.length;i+=2) o.push(String(a[i]), String(a[i+1])); };
   const n = v => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(6);
@@ -1022,7 +1046,7 @@ function dxf(){
   };
   const shape = (lay, q, X, Y) => {
     w(0,'POLYLINE', 8,lay, 66,1, 10,'0.0', 20,'0.0', 30,'0.0', 70,1);
-    for(const [x,y,round] of outline(q)) w(0,'VERTEX', 8,lay, 10,n(X+x), 20,n(Y+y), 30,'0.0', 42,n(round ? Math.tan(Math.PI/8) : 0));
+    for(const [x,y,b] of outline(q)) w(0,'VERTEX', 8,lay, 10,n(X+x), 20,n(Y+y), 30,'0.0', 42,n(b));
     w(0,'SEQEND', 8,lay);
   };
   const hole = (lay, x, y, d) => w(0,'CIRCLE', 8,lay, 10,n(x), 20,n(y), 30,'0.0', 40,n((d || dowD())/2));
@@ -1041,7 +1065,6 @@ function dxf(){
     text(X, -3, 1.5, 'SHEET ' + (i+1) + ' OF ' + J.sheets.length + ' - FACE A' + (back ? ' - SECOND, AFTER THE FLIP' : ''));
     for(const { q, x, y } of s.put){
       shape('CUT', q, X+x, y);
-      if(q.bore) hole('CUT_INSIDE', X+x+q.bore.u, y+q.bore.v, BORE);
       text(X+x+0.4, y+0.4, Math.min(0.6, q.V*0.3), q.no + ' ' + q.name.toUpperCase());
       for(const h of q.holes) if(h.side === 'A') hole(lay(h), X+x+h.u, y+h.v, h.d);
       /* bored into the end of the piece, so not a cut for the router: a
@@ -1241,7 +1264,7 @@ function plate(p, tri, lin, open){
   }
 }
 function piece(p, tri, lin, open){
-  const cut = p.arc || p.bore;
+  const cut = p.arc || p.dip;
   const lo = p.lo.map((v,k) => v+p.off[k]), hi = p.hi.map((v,k) => v+p.off[k]), n = p.n;
   const vert = (q, m, ply, kind) => tri.push(q[0],q[1],q[2], m[0],m[1],m[2], ply, kind);
   if(cut) shaped(p, lo, hi, vert, tri, lin);
@@ -1278,18 +1301,20 @@ function piece(p, tri, lin, open){
     }
   }
 }
-/* the same, for a front with a pull in it: one corner on a radius, or a hole clean through */
+/* the same, for a front with a pull in it: one corner on a radius, or a dip in an edge */
 function shaped(p, lo, hi, vert, tri, lin){
-  const n = p.n, b = (n+1)%3, c = (n+2)%3, rim = [], ring = [];
+  const n = p.n, b = (n+1)%3, c = (n+2)%3, rim = [];
   const pt = (q, z) => { const v = [0,0,0]; v[b] = q[0]; v[c] = q[1]; v[n] = z; return v; };
   const nor = (x, y) => { const v = [0,0,0]; v[b] = x; v[c] = y; return v; };
-  for(const [i,j,q0] of [[0,0,2],[1,0,3],[1,1,0],[0,1,1]]){
-    const x = i ? hi[b] : lo[b], y = j ? hi[c] : lo[c];
-    if(p.arc && p.arc[b] === i && p.arc[c] === j){
-      const R = p.arc[3], cx = x + (i ? -R : R), cy = y + (j ? -R : R);
-      for(let k=0;k<=12;k++){ const w = (q0 + k/12)*Math.PI/2; rim.push([cx+R*Math.cos(w), cy+R*Math.sin(w), k < 12 ? [cx,cy] : 0, true]); }
-    } else rim.push([x, y, 0, false]);
-  }
+  const all = outline({ U:hi[b]-lo[b], V:hi[c]-lo[c], ...pulled(p, b, c) }).map(q => [q[0]+lo[b], q[1]+lo[c], q[2]]);
+  /* each point with the middle of the arc it starts, which side of the
+     sheet that is, and whether the edge runs smoothly through it */
+  all.forEach((u, i) => {
+    const v = all[(i+1)%all.length], on = !!(u[2] || all[(i+all.length-1)%all.length][2]);
+    if(!u[2]){ rim.push([u[0], u[1], 0, on, 1]); return; }
+    const { R, c:o } = arcOf(u, v), w = Math.atan2(u[1]-o[1], u[0]-o[0]), turn = 4*Math.atan(u[2]), N = Math.ceil(Math.abs(turn)/0.14);
+    for(let k=0;k<N;k++) rim.push([o[0]+R*Math.cos(w+turn*k/N), o[1]+R*Math.sin(w+turn*k/N), o, true, Math.sign(u[2])]);
+  });
   const wall = (u, v, nu, nv) => {
     const A = pt(u,lo[n]), B = pt(v,lo[n]), C = pt(v,hi[n]), D = pt(u,hi[n]);
     for(const [q,m,f] of [[A,nu,0],[B,nv,0],[C,nv,1],[A,nu,0],[C,nv,1],[D,nu,1]]) vert(q, m, f, 0);
@@ -1299,28 +1324,24 @@ function shaped(p, lo, hi, vert, tri, lin){
   rim.forEach((u, i) => {
     const v = rim[(i+1)%rim.length], L = Math.hypot(v[0]-u[0], v[1]-u[1]) || 1;
     const f = nor((v[1]-u[1])/L, (u[0]-v[0])/L), o = u[2];
-    const at = q => { const l = Math.hypot(q[0]-o[0], q[1]-o[1]); return nor((q[0]-o[0])/l, (q[1]-o[1])/l); };
+    const at = q => { const l = Math.hypot(q[0]-o[0], q[1]-o[1])*u[4]; return nor((q[0]-o[0])/l, (q[1]-o[1])/l); };
     wall(u, v, o ? at(u) : f, o ? at(v) : f);
     if(!u[3]) line(pt(u,lo[n]), pt(u,hi[n]));
   });
   loop(rim);
   const faces = (q3) => { for(const [z,s] of [[lo[n],-1],[hi[n],1]]){ const m = [0,0,0]; m[n] = s; for(const q of q3) vert(pt(q,z), m, -1, 0); } };
-  if(!p.bore){ for(let i=1;i<rim.length-1;i++) faces([rim[0], rim[i], rim[i+1]]); return; }
-  /* rays from the middle of the hole out to the edge, one through each corner */
-  const cx = p.bore[b]+p.off[b], cy = p.bore[c]+p.off[c], R = BORE/2, out = [];
-  const ang = rim.map(q => Math.atan2(q[1]-cy, q[0]-cx));
-  for(let k=0;k<40;k++) ang.push(-Math.PI + (k+0.5)/40*2*Math.PI);
-  for(const w of ang.sort((x,y) => x-y)){
-    const x = Math.cos(w), y = Math.sin(w);
-    const t = Math.min(x > 1e-9 ? (hi[b]-cx)/x : x < -1e-9 ? (lo[b]-cx)/x : 1e9, y > 1e-9 ? (hi[c]-cy)/y : y < -1e-9 ? (lo[c]-cy)/y : 1e9);
-    ring.push([cx+R*x, cy+R*y, x, y]); out.push([cx+t*x, cy+t*y]);
+  /* a corner at a time, whichever has nothing of the outline inside it */
+  const left = rim.slice(), side = (a, b, q) => (b[0]-a[0])*(q[1]-a[1]) - (b[1]-a[1])*(q[0]-a[0]);
+  while(left.length > 2){
+    const N = left.length;
+    let i = left.findIndex((v, k) => {
+      const a = left[(k+N-1)%N], z = left[(k+1)%N];
+      return side(a, v, z) > 1e-9 && !left.some(q => q !== a && q !== v && q !== z && side(a,v,q) > -1e-9 && side(v,z,q) > -1e-9 && side(z,a,q) > -1e-9);
+    });
+    if(i < 0){ if(N > 3){ i = left.findIndex((v, k) => Math.abs(side(left[(k+N-1)%N], v, left[(k+1)%N])) <= 1e-9); if(i >= 0){ left.splice(i, 1); continue; } } break; }
+    faces([left[(i+N-1)%N], left[i], left[(i+1)%N]]);
+    left.splice(i, 1);
   }
-  ring.forEach((u, i) => {
-    const j = (i+1)%ring.length, v = ring[j];
-    faces([u, out[i], out[j]]); faces([u, out[j], v]);
-    wall(u, v, nor(-u[2],-u[3]), nor(-v[2],-v[3]));
-  });
-  loop(ring);
 }
 /* everything the drawing stands in, drawers out and pieces apart */
 function bounds(){
@@ -1977,8 +1998,12 @@ function saveDXF(){
 }
 /* The sheet: the photograph, the figures, the front elevation, the list
    of pieces and every sheet of stock with the pieces laid out on it. */
-const trace = (q, px, py, k) => outline(q).map((a, i, all) => (i ? (all[i-1][2]
-  ? 'A' + (q.arc.R*k).toFixed(2) + ' ' + (q.arc.R*k).toFixed(2) + ' 0 0 0 ' : 'L') : 'M') + px(a[0]) + ' ' + py(a[1])).join('') + 'Z';
+const trace = (q, px, py, k) => { const all = outline(q); return all.map((a, i) => {
+  const b = all[(i+1)%all.length], to = px(b[0]) + ' ' + py(b[1]);
+  if(!a[2]) return 'L' + to;
+  const R = (arcOf(a, b).R*k).toFixed(2);
+  return 'A' + R + ' ' + R + ' 0 0 ' + (a[2] > 0 ? 0 : 1) + ' ' + to;
+}).reduce((s, x) => s + x, 'M' + px(all[0][0]) + ' ' + py(all[0][1])) + 'Z'; };
 function sheetSVG(){
   const pal = sheetPal(S.col), J = cutJob(), sh = stock();
   const W = 2200, M = 110, GP = 84, cw = (W - M*2 - GP)/2;
@@ -2037,9 +2062,8 @@ function sheetSVG(){
   for(const p of parts) if(['side','leg'].includes(p.role)) s += face(p.lo, p.hi, pal.side);
   for(const p of parts) if(['top','bottom','div'].includes(p.role)) s += face(p.lo, p.hi, pal.side);
   for(const p of parts) if(p.role === 'front'){
-    const q = { U:p.hi[0]-p.lo[0], V:p.hi[2]-p.lo[2], arc:p.arc && { u:p.arc[0], v:p.arc[2], R:p.arc[3] } };
+    const q = { U:p.hi[0]-p.lo[0], V:p.hi[2]-p.lo[2], ...pulled(p, 0, 2) };
     s += '<path d="' + trace(q, u => ex(p.lo[0]+u).toFixed(2), v => ez(p.lo[2]+v).toFixed(2), k) + '" fill="' + pal.part + '" stroke="' + pal.line + '" stroke-width="1.4"/>';
-    if(p.bore) s += '<circle cx="' + ex(p.bore[0]).toFixed(2) + '" cy="' + ez(p.bore[2]).toFixed(2) + '" r="' + (BORE/2*k).toFixed(2) + '" fill="' + pal.bg + '" stroke="' + pal.line + '" stroke-width="1.4"/>';
     if(p.door)                             // the usual mark for a door: it points at the hinge
       s += '<path d="M' + ex(p[p.left ? 'hi' : 'lo'][0]).toFixed(1) + ' ' + ez(p.hi[2]).toFixed(1) + 'L' + ex(p[p.left ? 'lo' : 'hi'][0]).toFixed(1) + ' ' + ez((p.lo[2]+p.hi[2])/2).toFixed(1) +
         'L' + ex(p[p.left ? 'hi' : 'lo'][0]).toFixed(1) + ' ' + ez(p.lo[2]).toFixed(1) + '" fill="none" stroke="' + pal.bg + '" stroke-width="1.4" stroke-dasharray="7 6" opacity="0.4"/>';
@@ -2077,7 +2101,6 @@ function sheetSVG(){
     for(const { q, x, y } of st.put){
       const px = u => (X+(x+u)*nk).toFixed(2), py = v => (Y+(sh.W-y-v)*nk).toFixed(2);
       s += '<path d="' + trace(q, px, py, nk) + '" fill="' + pal.part + '" stroke="' + pal.line + '" stroke-width="1.2"/>';
-      if(q.bore) s += '<circle cx="' + px(q.bore.u) + '" cy="' + py(q.bore.v) + '" r="' + (BORE/2*nk).toFixed(2) + '" fill="' + pal.pool + '" stroke="' + pal.line + '" stroke-width="1.2"/>';
       const e = edgeDeep(), R = Math.max(dowD()/2*nk, 1.6);
       for(const h of q.holes) s += '<circle cx="' + (X+(x+h.u)*nk).toFixed(2) + '" cy="' + (Y+(sh.W-y-h.v)*nk).toFixed(2) + '" r="' + (h.d ? Math.max(h.d/2*nk, 1.4) : R).toFixed(2) +
         '" fill="' + (h.side === 'A' ? bare : 'none') + '" stroke="' + bare + '" stroke-width="0.9"/>';
@@ -2210,8 +2233,8 @@ function buildPanel(){
   seg(sg, 'all', 'Fronts', [['On', true, () => allDrawers(true)], ['Off', false, () => allDrawers(false)]]);
   const pull = (word, k, msg) => [word, k, () => { S.pull = k; done(msg); }];
   seg(sg, 'pull', 'Pull', [pull('Plain', 'plain', 'Plain fronts'), pull('Gap', 'gap', 'An inch off the top of every drawer, the opening side of every door'),
-                           pull('Corner', 'corner', 'A 2 in radius: top right on a drawer, the opening side of a door, at the bottom if it is overhead'),
-                           pull('Hole', 'hole', 'A 1 in hole half an inch in: from the top of a drawer, the opening side of a door')]);
+                           pull('Corner', 'corner', 'A 2 in radius on the top right of a drawer and the opening side of a door; a scoop on a door over ' + TALL + ' in tall'),
+                           pull('Scoop', 'scoop', 'A dip 4 in long and 1 deep: the top of a drawer, the opening side of a door')]);
   seg(sg, 'back', 'Back', [['All', true, () => { S.back = true; done('A back in every chamber'); }],
                            ['Fronts only', false, () => { S.back = false; done('Open chambers run right through'); }]]);
 
