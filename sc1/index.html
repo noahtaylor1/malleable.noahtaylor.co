@@ -306,7 +306,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
 const IN = 25.4;
 /* read off Storage Class.3dm and System_stock.3dm */
 const REVEAL = 1/16;           // round a drawer, on every side
-const LIP    = 1;              // what a finger gap takes off the top of a drawer
+const LIP    = 3/4 - REVEAL;   // what a finger gap takes off a front, to leave 3/4 in open
 const FILLET = 2;              // the corner pull: a radius on the top right of a drawer, the opening side of a door
 /* The scoop pull: a dip in the edge, 4 in along and 1 deep, easing in and
    out. It is three arcs of one radius, each running into the next. */
@@ -364,15 +364,11 @@ const PRESETS = [
      would go over the 5, but come out too low for a drawer */
   ['Stock',    41.25, 18, 18, 5.25,  () => split('x', [leaf(), split('z', [split('x', [leaf(), leaf()], [5, 8]), leaf()], [8, 13])], [21, 13])],
   ['Wide',     48,    24, 24, 11.25, () => leaf()],
-  /* two of the spiral, mirrored about the middle so the 21s open as a pair,
-     and big enough here to go on to the 3. The 21 and the 13 are doors; the
-     rest are drawers however narrow */
-  ['Credenza', 72,    18, 30, 6,     () => {
-    const five = () => split('z', [drawer(), drawer()], [5, 3]);
-    return split('x', [
-      split('z', [split('x', [drawer(), five()], [8, 5]), { ...leaf(), lh:true }], [8, 13]), leaf(),
-      leaf(), split('z', [split('x', [five(), drawer()], [5, 8]), leaf()], [8, 13])], [13, 21, 21, 13]);
-  }],
+  /* two of the spiral, mirrored about the middle so the 21s open as a pair;
+     the rest are drawers however narrow. As with Stock it stops at the 5 */
+  ['Credenza', 72,    18, 24, 6,     () => split('x', [
+      split('z', [split('x', [drawer(), drawer()], [8, 5]), { ...leaf(), lh:true }], [8, 13]), leaf(),
+      leaf(), split('z', [split('x', [drawer(), drawer()], [5, 8]), leaf()], [8, 13])], [13, 21, 21, 13])],
   ['Media',    84,    18, 22, 6,     () => split('x', [col(2), leaf(false), col(2)], [20, 36, 20])],
   ['Dresser',  60,    20, 36, 4,     () => split('z', [row(2), row(2), row(3)], [11.5, 10, 7.5])],
   ['Wardrobe', 48,    23.5, 84, 3,   () => split('z', [row(2), row(2), leaf(false)], [10.5, 56, 11.5])],
@@ -386,7 +382,7 @@ const PRESETS = [
 
 const S = {
   W:41.25, D:18, H:18, foot:5.25, t:0.75,
-  sheet:'4x8', back:true, pull:'scoop',
+  sheet:'4x8', back:true, pull:'corner',
   tree:null, sel:0, edge:null,       // a chamber in hand, or a panel between two
   apart:0,                       // the pieces drawn off one another
   face:null, plan:false, col:null,
@@ -2244,7 +2240,7 @@ function buildPanel(){
   figure(sg, 'gz', 'Even grid, up', '', () => (gridNow() || [1,1])[1], v => setGrid((gridNow() || [1,1])[0], v));
   seg(sg, 'all', 'Fronts', [['On', true, () => allDrawers(true)], ['Off', false, () => allDrawers(false)]]);
   const pull = (word, k, msg) => [word, k, () => { S.pull = k; done(msg); }];
-  seg(sg, 'pull', 'Pull', [pull('Plain', 'plain', 'Plain fronts'), pull('Gap', 'gap', 'An inch off the top of every drawer, the opening side of every door'),
+  seg(sg, 'pull', 'Pull', [pull('Plain', 'plain', 'Plain fronts'), pull('Gap', 'gap', 'A 3/4 in gap over the top of every drawer, and at the opening side of every door'),
                            pull('Corner', 'corner', 'A 2 in radius on the top right of a drawer and the opening side of a door; a scoop on a door over ' + TALL + ' in tall'),
                            pull('Scoop', 'scoop', 'A dip 4 in long and 1 deep: the top of a drawer, the opening side of a door')]);
   seg(sg, 'back', 'Back', [['All', true, () => { S.back = true; done('A back in every chamber'); }],
