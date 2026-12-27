@@ -100,6 +100,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
   cursor:pointer;font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--t2);white-space:nowrap;
   transition:background .14s var(--ease),color .14s var(--ease)}
 .seg button:last-child{border-right:0}
+#seg-back button:first-child{flex:0 0 32px}          /* its neighbour has the long name */
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
 .seg button:hover:not([aria-pressed="true"]){background:var(--chrome-3);color:var(--t1)}
 .btn{padding:5px 7px;background:none;border:1px solid var(--rule);border-radius:2px;cursor:pointer;
@@ -2244,7 +2245,7 @@ function buildPanel(){
                            pull('Corner', 'corner', 'A 2 in radius on the top right of a drawer and the opening side of a door; a scoop on a door over ' + TALL + ' in tall'),
                            pull('Scoop', 'scoop', 'A dip 4 in long and 1 deep: the top of a drawer, the opening side of a door')]);
   seg(sg, 'back', 'Back', [['All', true, () => { S.back = true; done('A back in every chamber'); }],
-                           ['Fronts only', false, () => { S.back = false; done('Open chambers run right through'); }]]);
+                           ['Drawers and doors only', false, () => { S.back = false; done('Open chambers run right through'); }]]);
 
   const s1 = sect('Size');
   for(const k of DK){
