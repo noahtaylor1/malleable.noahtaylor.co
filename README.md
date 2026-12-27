@@ -8,6 +8,7 @@ toolpath and hands back the object.
 | `/cl1/` | Coil pots — three standard vases pressing into one another |
 | `/pl1/` | Planter — one obround wall at 7° off plumb |
 | `/ct1/` | Coffee table — four tubes off the design file |
+| `/sc1/` | Storage — flat sheets cut on a router and held with dowels |
 | `/s1/`  | Ribbon shelves — a path drawn on the wall, given depth |
 | `/im1/` | Import — drop an FBX on the plate and slice it |
 | `/plate/` | The drawing plate. Still served, not listed on the index. |
@@ -17,7 +18,8 @@ rigs the CT1 page is generated from.
 
 The index page builds each preview from what the tool itself does — CT1's
 two sections are tessellated out of `tools/specs/ct1.json`, CL1 runs its
-own `vases` preset, PL1 opens on 420 × 200 × 160 at 7°.
+own `vases` preset, PL1 opens on 420 × 200 × 160 at 7°, SC1 is the
+seven panels of the piece it opens on.
 
 ## Going live
 
