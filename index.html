@@ -424,7 +424,7 @@ const SHAPES = {
      drawn as the cutter goes round it: laps of the outline, each a little
      further through the sheet. */
   sc1() {
-    const W = 41.25, D = 18, H = 18, LEG = 5.25, T = 0.75, R = 0.0625, LAPS = 4;
+    const W = 41.25, D = 18, H = 18, LEG = 5.25, T = 0.75, R = 0.0625, PULL = 2, LAPS = 4;
     /* 21 to 13 across, 8 to 13 up, 5 to 8 across again */
     const L = -W / 2 + T, E = W / 2 - T, B = LEG + T, C = H - T;
     const DIV = L + (E - L - T) * 21 / 34, SHELF = B + (C - B - T) * 8 / 21, SMALL = DIV + T + (E - DIV - 2 * T) * 5 / 13;
@@ -446,10 +446,10 @@ const SHAPES = {
         q[a] = lo[a] + (hi[a] - lo[a]) * at(0);
         q[b] = lo[b] + (hi[b] - lo[b]) * at(1);
         q[n] = lo[n] + (hi[n] - lo[n]) * t;
-        if (n === 1 && q[2] > hi[2] - 1e-9) {
-          /* a front, and the scoop in its top edge: 4 long, 1 deep, on arcs of 1.25 */
-          const s = Math.abs(q[0] - (lo[0] + hi[0]) / 2);
-          if (s < 2) q[2] -= s > 1 ? 1.25 - Math.sqrt(1.5625 - (2 - s) ** 2) : Math.sqrt(1.5625 - s * s) - 0.25;
+        if (n === 1) {                       /* a front, its top right corner taken off */
+          const p = Math.min(PULL, (hi[0] - lo[0]) * 0.45, (hi[2] - lo[2]) * 0.45);
+          const dx = q[0] - hi[0] + p, dz = q[2] - hi[2] + p, l = Math.hypot(dx, dz);
+          if (dx > 0 && dz > 0) { q[0] += dx * (p / l - 1); q[2] += dz * (p / l - 1); }
         }
         return [q[0], q[2], -q[1]];
       }, LAPS, 256);
