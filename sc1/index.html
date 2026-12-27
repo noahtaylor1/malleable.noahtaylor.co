@@ -354,6 +354,7 @@ const leaf  = dr => ({ id:nid++, dr:dr !== false });
 /* dir 'x' stands panels between its kids, 'z' lays them */
 const split = (dir, kids, w) => ({ id:nid++, dir, kids, w:w || kids.map(() => 1) });
 const row = (n, dr) => n > 1 ? split('x', Array.from({length:n}, () => leaf(dr))) : leaf(dr);
+const drawer = () => ({ ...leaf(), as:'drawer' });
 const col = (n, dr) => n > 1 ? split('z', Array.from({length:n}, () => leaf(dr))) : leaf(dr);
 
 /* Low to tall. Wide, and the case of Stock, are the objects in the two files. A 'z' split
@@ -363,7 +364,10 @@ const PRESETS = [
      would go over the 5, but come out too low for a drawer */
   ['Stock',    41.25, 18, 18, 5.25,  () => split('x', [leaf(), split('z', [split('x', [leaf(), leaf()], [5, 8]), leaf()], [8, 13])], [21, 13])],
   ['Wide',     48,    24, 24, 11.25, () => leaf()],
-  ['Credenza', 72,    18, 30, 6,     () => split('x', [leaf(), leaf(), col(3), leaf(), leaf()], [13, 13, 15.5, 13, 13])],
+  /* two of the spiral side by side, and big enough here to go on to the 3.
+     The 21 and the 13 are doors; the rest are drawers however narrow */
+  ['Credenza', 72,    18, 30, 6,     () => split('x', [1, 2].flatMap(() => [leaf(),
+      split('z', [split('x', [split('z', [drawer(), drawer()], [5, 3]), drawer()], [5, 8]), leaf()], [8, 13])]), [21, 13, 21, 13])],
   ['Media',    84,    18, 22, 6,     () => split('x', [col(2), leaf(false), col(2)], [20, 36, 20])],
   ['Dresser',  60,    20, 36, 4,     () => split('z', [row(2), row(2), row(3)], [11.5, 10, 7.5])],
   ['Wardrobe', 48,    23.5, 84, 3,   () => split('z', [row(2), row(2), leaf(false)], [10.5, 56, 11.5])],
