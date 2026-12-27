@@ -358,13 +358,14 @@ const row = (n, dr) => n > 1 ? split('x', Array.from({length:n}, () => leaf(dr))
 const drawer = () => ({ ...leaf(), as:'drawer' });
 const col = (n, dr) => n > 1 ? split('z', Array.from({length:n}, () => leaf(dr))) : leaf(dr);
 
-/* Low to tall. Wide, and the case of Stock, are the objects in the two files. A 'z' split
-   counts from the bottom up. */
+/* The case of Stock is the object in the file. A 'z' split counts from the
+   bottom up. */
 const PRESETS = [
   /* the Fibonacci spiral: 21, then 13 over 8, then 5. The 3, 2 and 1s
      would go over the 5, but come out too low for a drawer */
   ['Stock',    41.25, 18, 18, 5.25,  () => split('x', [leaf(), split('z', [split('x', [leaf(), leaf()], [5, 8]), leaf()], [8, 13])], [21, 13])],
-  ['Wide',     48,    24, 24, 11.25, () => leaf()],
+  /* its drawer starts 16 in off the floor, on a 3/4 in board */
+  ['Side table', 24,  24, 24, 15.25, () => leaf()],
   /* two of the spiral, mirrored about the middle so the 21s open as a pair;
      the rest are drawers however narrow. As with Stock it stops at the 5 */
   ['Credenza', 72,    18, 24, 6,     () => split('x', [
