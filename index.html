@@ -424,7 +424,7 @@ const SHAPES = {
      drawn as the cutter goes round it: laps of the outline, each a little
      further through the sheet. */
   sc1() {
-    const W = 41.25, D = 18, H = 18, LEG = 5.25, T = 0.75, R = 0.0625, LAPS = 4;
+    const W = 41.25, D = 18, H = 18, LEG = 5.25, T = 0.75, R = 0.0625, PULL = 2, LAPS = 4;
     const DIV = -W / 2 + T + 25.5;
     /* a box, and the axis it was laid flat on */
     const panels = [
@@ -443,6 +443,10 @@ const SHAPES = {
         q[a] = lo[a] + (hi[a] - lo[a]) * at(0);
         q[b] = lo[b] + (hi[b] - lo[b]) * at(1);
         q[n] = lo[n] + (hi[n] - lo[n]) * t;
+        if (n === 1) {                       /* a front, its top right corner taken off */
+          const dx = q[0] - hi[0] + PULL, dz = q[2] - hi[2] + PULL, l = Math.hypot(dx, dz);
+          if (dx > 0 && dz > 0) { q[0] += dx * (PULL / l - 1); q[2] += dz * (PULL / l - 1); }
+        }
         return [q[0], q[2], -q[1]];
       }, LAPS, 128);
     });
