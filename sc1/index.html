@@ -364,10 +364,15 @@ const PRESETS = [
      would go over the 5, but come out too low for a drawer */
   ['Stock',    41.25, 18, 18, 5.25,  () => split('x', [leaf(), split('z', [split('x', [leaf(), leaf()], [5, 8]), leaf()], [8, 13])], [21, 13])],
   ['Wide',     48,    24, 24, 11.25, () => leaf()],
-  /* two of the spiral side by side, and big enough here to go on to the 3.
-     The 21 and the 13 are doors; the rest are drawers however narrow */
-  ['Credenza', 72,    18, 30, 6,     () => split('x', [1, 2].flatMap(() => [leaf(),
-      split('z', [split('x', [split('z', [drawer(), drawer()], [5, 3]), drawer()], [5, 8]), leaf()], [8, 13])]), [21, 13, 21, 13])],
+  /* two of the spiral, mirrored about the middle so the 21s open as a pair,
+     and big enough here to go on to the 3. The 21 and the 13 are doors; the
+     rest are drawers however narrow */
+  ['Credenza', 72,    18, 30, 6,     () => {
+    const five = () => split('z', [drawer(), drawer()], [5, 3]);
+    return split('x', [
+      split('z', [split('x', [drawer(), five()], [8, 5]), { ...leaf(), lh:true }], [8, 13]), leaf(),
+      leaf(), split('z', [split('x', [five(), drawer()], [5, 8]), leaf()], [8, 13])], [13, 21, 21, 13]);
+  }],
   ['Media',    84,    18, 22, 6,     () => split('x', [col(2), leaf(false), col(2)], [20, 36, 20])],
   ['Dresser',  60,    20, 36, 4,     () => split('z', [row(2), row(2), row(3)], [11.5, 10, 7.5])],
   ['Wardrobe', 48,    23.5, 84, 3,   () => split('z', [row(2), row(2), leaf(false)], [10.5, 56, 11.5])],
@@ -503,14 +508,15 @@ function taken(p, axis, dir, deep, d){
   return { lo, hi };
 }
 /* Doors that stand side by side at one height, with only a panel between
-   them, go in twos from the left; an odd one out is hung on its right. */
+   them, go in twos from the left; an odd one out is hung on its right, unless it
+   was drawn hung on its left (lh). */
 function pairUp(){
   const near = (a, b) => Math.abs(a-b) < 1e-6;
   const doors = cells.filter(c => isDoor(c.n)).sort((a,b) => a.x0 - b.x0), done = new Set();
-  for(const c of doors) c.n.left = false;
+  for(const c of doors) c.n.left = !!c.n.lh;
   for(const c of doors) if(!done.has(c)){
     const d = doors.find(q => near(q.x0, c.x1 + S.t) && near(q.z0, c.z0) && near(q.z1, c.z1));
-    if(d){ c.n.left = true; done.add(d); }
+    if(d){ c.n.left = true; d.n.left = false; done.add(d); }
   }
 }
 const WEB = 0.08;                          // the least left between two holes
@@ -1586,7 +1592,7 @@ function goIso(){ S.face = null; S.plan = false; turnTo(45*RAD, 35.264*RAD); }
    ══════════════════════════════════════════════════════════════════ */
 let hist = [], hi = -1;
 const KEEP = ['W','D','H','foot','t','sheet','back','pull','col'];
-const pack = n => n.kids ? { id:n.id, dir:n.dir, w:n.w, kids:n.kids.map(pack) } : { id:n.id, dr:n.dr, as:n.as };
+const pack = n => n.kids ? { id:n.id, dir:n.dir, w:n.w, kids:n.kids.map(pack) } : { id:n.id, dr:n.dr, as:n.as, lh:n.lh };
 const stateNow = () => JSON.stringify([KEEP.map(k => S[k]), pack(S.tree)]);
 function snap(){
   const cut = settleWide(), s = stateNow();
