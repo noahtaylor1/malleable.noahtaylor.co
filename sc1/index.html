@@ -1,0 +1,2359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="/tint.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>Malleable SC1</title>
+<style>
+/* Same plate-and-chrome identity as the rest of Malleable: achromatic,
+   Helvetica, an options bar over [ruled viewport | inspector], a status
+   strip beneath. */
+:root{
+  --paper:#ffffff;
+  --ink:#000000;
+  --chrome:#ffffff;
+  --chrome-2:#f4f4f4;
+  --chrome-3:#e9e9e9;
+  --rule:rgba(0,0,0,.16);
+  --rule-soft:rgba(0,0,0,.08);
+  --t1:rgba(0,0,0,.92);
+  --t2:rgba(0,0,0,.56);
+  --t3:rgba(0,0,0,.34);
+  --font:'Helvetica Neue',Helvetica,Arial,sans-serif;
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --nav-h:56px;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;padding-top:var(--nav-h);background:var(--chrome);color:var(--t1);
+  font:13px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+
+.site-nav{position:fixed;top:0;left:0;right:0;height:var(--nav-h);z-index:30;
+  display:flex;align-items:center;justify-content:space-between;padding:0 48px;
+  background:var(--chrome);border-bottom:1px solid var(--rule);font-family:var(--font)}
+.site-nav a{color:var(--t1);text-decoration:none;transition:color .15s var(--ease)}
+.site-nav a:hover{color:var(--t3)}
+.nav-logo{font-size:14px;font-weight:500;letter-spacing:.03em}
+.nav-links{display:flex;gap:32px;list-style:none;margin:0;padding:0;font-size:13px;letter-spacing:.02em}
+@media (max-width:900px) and (min-width:701px){.site-nav{padding:0 24px}.nav-links{gap:22px}}
+@media (max-width:700px){.site-nav{padding:0 20px}.nav-links li:not(.keep){display:none}}
+
+#app{display:grid;grid-template-columns:1fr 264px;grid-template-rows:34px 1fr 24px;height:100%}
+
+#opts{grid-column:1/3;grid-row:1;background:var(--chrome);border-bottom:1px solid var(--rule);
+  display:flex;align-items:center;padding:0 10px 0 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+#opts::-webkit-scrollbar{display:none}
+#opts .tname{font-weight:500;letter-spacing:.18em;text-transform:uppercase;font-size:10px;
+  white-space:nowrap;flex:none;padding-right:12px;margin-right:12px;border-right:1px solid var(--rule)}
+#opts .ogrp{display:flex;align-items:center;gap:7px;flex:0 0 auto;min-width:0;padding-right:12px;margin-right:12px;
+  border-right:1px solid var(--rule-soft);animation:fadein .18s var(--ease)}
+#opts .ogrp:last-child{border-right:0}
+@keyframes fadein{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:none}}
+#opts label{font-size:10px;color:var(--t3);white-space:nowrap;text-transform:uppercase;letter-spacing:.18em}
+#opts output{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+#stage{grid-column:1;grid-row:2;display:grid;grid-template-columns:18px 1fr;grid-template-rows:18px 1fr;
+  background:var(--chrome);min-width:0;min-height:0}
+#corner{background:var(--chrome-2);border-right:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+#rulerH{border-bottom:1px solid var(--rule);background:var(--chrome-2);display:block;width:100%;height:100%}
+#rulerV{border-right:1px solid var(--rule);background:var(--chrome-2);display:block;width:100%;height:100%}
+#view{position:relative;overflow:hidden;touch-action:none;background:var(--render-paper,var(--paper));
+  min-width:0;min-height:0}
+#gl,#ov{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ov{pointer-events:none}
+#hint{position:absolute;left:12px;bottom:9px;font-size:11.5px;color:var(--render-t3,var(--t3));pointer-events:none;
+  user-select:none;max-width:74%}
+
+#panel{grid-column:2;grid-row:2/4;background:var(--chrome);border-left:1px solid var(--rule);
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.sect{border-bottom:1px solid var(--rule);padding:9px 11px}
+.sect h2{margin:0 0 9px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--t3);font-weight:400}
+.row{display:flex;align-items:center;gap:7px;margin-bottom:5px;min-width:0}
+.row:last-child{margin-bottom:0}
+.row label{flex:1 1 auto;font-size:12px;color:var(--t2);min-width:0}
+.num{flex:0 0 66px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;
+  background:none;border:0;border-bottom:1px solid var(--rule-soft);padding:3px 0;
+  -moz-appearance:textfield;cursor:ew-resize;transition:border-color .14s var(--ease)}
+.num::-webkit-outer-spin-button,.num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.num:focus{outline:none;border-bottom-color:var(--ink);cursor:text}
+.unit{flex:0 0 20px;font-size:11px;color:var(--t3)}
+/* A slider is a rule with a bead on it - the same hairline and the
+   same ink as everything else on the plate, no colour anywhere. */
+.slrow{margin:1px 0 9px}
+.slrow:last-child{margin-bottom:0}
+input[type=range]{-webkit-appearance:none;appearance:none;background:none;width:100%;height:14px;
+  margin:0;display:block;accent-color:var(--ink);cursor:ew-resize}
+input[type=range]::-webkit-slider-runnable-track{height:1px;background:var(--rule)}
+input[type=range]::-moz-range-track{height:1px;background:var(--rule)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:9px;border-radius:50%;
+  background:var(--ink);border:0;margin-top:-4px;transition:transform .12s var(--ease)}
+input[type=range]::-moz-range-thumb{width:9px;height:9px;border:0;border-radius:50%;background:var(--ink)}
+input[type=range]::-moz-range-progress{height:1px;background:var(--rule)}
+input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.3)}
+input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+.seg{display:flex;flex:1;border:1px solid var(--rule);border-radius:2px;overflow:hidden;min-width:0}
+.seg button{flex:1;min-width:0;padding:4px 2px;background:none;border:0;border-right:1px solid var(--rule);
+  cursor:pointer;font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--t2);white-space:nowrap;
+  transition:background .14s var(--ease),color .14s var(--ease)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.seg button:hover:not([aria-pressed="true"]){background:var(--chrome-3);color:var(--t1)}
+.btn{padding:5px 7px;background:none;border:1px solid var(--rule);border-radius:2px;cursor:pointer;
+  font-size:12px;font-weight:500;letter-spacing:.02em;flex:1;min-width:0;white-space:nowrap;
+  transition:background .14s var(--ease),color .14s var(--ease),border-color .14s var(--ease)}
+.btn:hover{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn:focus-visible,.seg button:focus-visible{outline:1.5px solid var(--ink);outline-offset:1px}
+.grid2{display:flex;gap:4px}
+.gridw{display:flex;flex-wrap:wrap;gap:4px}
+.gridw .btn{flex:1 1 30%}
+/* THE FINISH. Twelve pigments and the raw print, as a grid of
+   swatches. The plate itself stays achromatic - whatever colour is
+   on the page is a wash of the chosen pigment, never the pigment. */
+.swg{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.sw{aspect-ratio:1;border:1px solid var(--rule);border-radius:2px;padding:0;background:var(--paper);
+  cursor:pointer;transition:transform .12s var(--ease),box-shadow .12s var(--ease)}
+.sw:hover{transform:scale(1.1)}
+.sw[aria-pressed="true"]{box-shadow:0 0 0 1.5px var(--ink);border-color:var(--ink)}
+.sw:focus-visible{outline:1.5px solid var(--ink);outline-offset:2px}
+/* no pigment, struck through on the diagonal */
+.sw.raw{background:var(--paper);
+  background-image:linear-gradient(to top right,transparent calc(50% - .55px),
+    var(--t3) calc(50% - .55px),var(--t3) calc(50% + .55px),transparent calc(50% + .55px))}
+.btn[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.hint{font-size:11.5px;line-height:1.6;color:var(--t3);margin:7px 0 0}
+
+#status{grid-column:1;grid-row:3;border-top:1px solid var(--rule);background:var(--chrome);
+  display:flex;align-items:center;gap:15px;padding:0 12px;font-size:11px;color:var(--t2);
+  letter-spacing:.02em;overflow:hidden;white-space:nowrap}
+#status b{font-weight:500;color:var(--t1)}
+#status span{font-variant-numeric:tabular-nums}
+#st-msg{color:var(--t1);transition:opacity .3s var(--ease);margin-left:auto}
+#zoom{position:absolute;right:10px;top:10px;display:flex;background:var(--chrome);border:1px solid var(--rule);
+  border-radius:2px;cursor:default}
+#zoom button{min-width:30px;height:28px;padding:0 8px;background:none;border:0;border-right:1px solid var(--rule);
+  font-size:12px;font-weight:500;cursor:pointer}
+#zoom button:last-child{border-right:0}
+#zoom button:hover{background:var(--ink);color:var(--paper)}
+#zoom button:focus-visible{outline:1.5px solid var(--ink);outline-offset:1px}
+.cut{display:flex;align-items:center;justify-content:center;gap:5px;letter-spacing:0}
+.cut svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4}
+/* the chamber in hand */
+#ov .halo{fill:none;stroke:var(--paper);stroke-width:7;stroke-linejoin:round;opacity:.85}
+#ov .mark{fill:var(--ink);fill-opacity:.07;stroke:var(--ink);stroke-width:3;stroke-linejoin:round;
+  animation:pulse 1.8s ease-in-out infinite}
+#ov .edge .mark{fill-opacity:.85;animation-name:pulse-edge}
+@keyframes pulse-edge{50%{fill-opacity:.35;stroke-width:4.4}}
+@keyframes pulse{50%{fill-opacity:.2;stroke-width:4.4}}
+.seg button:disabled{opacity:.35;pointer-events:none}
+.num:disabled{opacity:.35;cursor:default}
+.btn:disabled{opacity:.35;pointer-events:none}
+.gridw .btn{flex:1 1 22%;font-size:11px;letter-spacing:0;padding:5px 2px}
+.num{min-width:0}
+.row label{white-space:nowrap}
+.grid2 .btn{font-size:11.5px;padding:5px 4px}
+/* every piece, as it is cut */
+.cuts{margin-top:9px;font-size:11.5px;font-variant-numeric:tabular-nums}
+.cuts div{display:flex;gap:7px;padding:2px 0;border-top:1px solid var(--rule-soft)}
+.cuts i{font-style:normal;color:var(--t3);flex:0 0 18px}
+.cuts span{flex:1 1 auto;color:var(--t2);white-space:nowrap}
+.cuts b{font-weight:400}
+.cuts .big b{font-weight:700}
+.cuts .big b::after{content:" !"}
+.hint b{color:var(--t1);font-weight:500}
+
+/* On a phone the inspector lies below the object, not over it. */
+@media (max-width:880px){
+  #app{grid-template-columns:1fr;grid-template-rows:34px 1fr auto 24px}
+  #opts{grid-column:1;grid-row:1}
+  #stage{grid-column:1;grid-row:2;min-height:0}
+  #panel{position:static;grid-column:1;grid-row:3;width:auto;
+    border-left:0;border-top:1px solid var(--rule);max-height:40vh}
+  #status{grid-column:1;grid-row:4}
+  /* the rulers are no use on a phone and they cost 18px twice over.
+     Hiding them takes them out of the grid, so the canvas has to be
+     told where to sit or it lands in the cell they vacated. */
+  #stage{grid-template-columns:1fr;grid-template-rows:1fr}
+  #corner,#rulerH,#rulerV{display:none}
+  #view{grid-column:1;grid-row:1}
+  /* the bar carries the four figures and nothing else - the name is
+     already at the top of the page, and the figures must not run off
+     the right-hand edge */
+  #opts{padding:0 11px}
+  #opts .tname{display:none}
+  #opts .ogrp{gap:5px;padding-right:0;margin-right:0;border-right:0}
+  #opts label{font-size:9px;letter-spacing:.1em}
+  #opts output{font-size:11.5px}
+  #hint{left:10px;bottom:7px;max-width:94%;font-size:11px;line-height:1.45}
+  #status{gap:11px;padding:0 11px;font-size:10px}
+  #status .wide{display:none}
+  .sect.wide{display:none}
+  .sect{padding:7px 12px 9px}
+  .sect h2{margin-bottom:6px}
+  .row{margin-bottom:2px}
+  .row label{font-size:12.5px}
+  .num{flex:0 0 56px;font-size:12.5px}
+  .hint{font-size:11px;line-height:1.5}
+  .slrow{margin:0 0 7px}
+  input[type=range]{height:18px}
+  input[type=range]::-webkit-slider-thumb{width:11px;height:11px;margin-top:-5px}
+  input[type=range]::-moz-range-thumb{width:11px;height:11px}
+}
+@media (max-width:420px){
+  #opts label{font-size:8.5px;letter-spacing:.06em}
+  #opts .ogrp{gap:4px}
+  #status{gap:9px;font-size:9.5px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <a href="/" class="nav-logo" style="display:inline-flex;align-items:baseline;gap:10px" aria-label="Malleable — index"><svg viewBox="638 616 724 844" width="17" height="20" fill="none" aria-hidden="true"><path d="M 700 1460 L 700 778 A 100 100 0 0 1 900 778 L 900 1298 A 100 100 0 0 0 1100 1298 L 1100 778 A 100 100 0 0 1 1300 778 L 1300 1460" stroke="currentColor" stroke-width="124"/></svg><span>Malleable</span></a>
+  <ul class="nav-links">
+    <li class="keep"><a href="/cl1/">CL1</a></li>
+    <li><a href="/pl1/">PL1</a></li>
+    <li><a href="/ct1/">CT1</a></li>
+    <li><a href="/s1/">S1</a></li>
+    <li><a href="/im1/">IM1</a></li>
+    <li><a href="https://noahtaylor.co/" target="_blank" rel="noopener">Noah Taylor ↗</a></li>
+  </ul>
+</nav>
+
+<div id="app">
+  <div id="opts"></div>
+
+  <div id="stage">
+    <div id="corner"></div>
+    <svg id="rulerH" aria-hidden="true"></svg>
+    <svg id="rulerV" aria-hidden="true"></svg>
+    <div id="view">
+      <canvas id="gl"></canvas>
+      <svg id="ov"></svg>
+      <div id="hint"></div>
+      <div id="zoom"><button type="button" aria-label="Zoom out">−</button><button type="button" title="Fit to view (F)">Fit</button><button type="button" aria-label="Zoom in">+</button></div>
+    </div>
+  </div>
+
+  <aside id="panel" aria-label="Inspector"></aside>
+
+  <div id="status">
+    <span><b id="st-in">—</b></span>
+    <span class="wide"><b id="st-mm">—</b></span>
+    <span>CHAMBERS <b id="st-ch">—</b></span>
+    <span>SHEETS <b id="st-sheets">—</b></span>
+    <span id="st-view" class="wide">ISOMETRIC</span>
+    <span id="st-msg"></span>
+  </div>
+</div>
+
+<script>
+"use strict";
+(() => {
+
+/* ══════════════════════════════════════════════════════════════════
+   MALLEABLE SC1 — storage class
+   ------------------------------------------------------------------
+   The coffee table's idea - two uprights and the sheets between them -
+   cut out of flat stock on a router instead of printed. Anything from
+   a twelve inch box with one drawer in it to a cabinet that fills a
+   wall, and it is the same object all the way up.
+
+   One thickness of sheet makes every piece, and every piece is a plain
+   rectangle. The uprights run past the bottom deck to the floor, and
+   that is the legs. Everything else stands square against whatever
+   bounds it and is held there by dowels, half in the end of the one
+   and half in the face of the other, all of them blind. Put together,
+   there is nothing to see but the seam.
+
+   Two panels often land on the same line from either side of a third,
+   and there is not the thickness for two dowels nose to nose. So on any
+   panel that is met from both sides the dowels keep to a one inch
+   grid, and the grid on the one face is half an inch off the other.
+
+   THE CHAMBERS are a tree. A chamber can be split side by side or one
+   over another, and either half split again; a split is a panel, and
+   the panel stops at the panels that bound the chamber it was put in.
+   That is the whole of the layout, and it is always buildable, because
+   every panel has two others to stand between.
+
+   THE DRAWER is a front the size of the chamber less a sixteenth all
+   round, flush with the front of the case as the design file has it,
+   and a back to match it. The sides and the bottom join the two,
+   dowelled like everything else. It runs back to a panel that closes
+   the case behind it, which a drawer always has. None is made wider
+   than 48 in: a chamber that would need one is divided evenly.
+
+   THE DOOR is what a drawer becomes where the chamber is taller than it
+   is wide, or its front would be over 12 in tall, or where one is
+   asked for: the front alone, hung on its right edge, with the pull moved
+   over to the left where the hand is. Two side by side are a pair: the
+   left one is hung on its left, and they open from the middle. Past 30
+   in wide or 60 in tall a door is too heavy to hang true, and the
+   chamber stands open until it is divided or made smaller. A door hangs on concealed hinges for
+   an inset door, bought and not drawn; what is drilled is the 35 mm cup
+   in the door and the pair of holes for its plate in the panel beside.
+
+   One scene unit is one inch, because the design files are in inches.
+   ══════════════════════════════════════════════════════════════════ */
+
+const IN = 25.4;
+/* read off Storage Class.3dm and System_stock.3dm */
+const REVEAL = 1/16;           // round a drawer, on every side
+const LIP    = 1;              // what a finger gap takes off the top of a drawer
+const FILLET = 2;              // the corner pull: a radius on the top right of a drawer, the opening side of a door
+const BORE = 1, BOREUP = 1/2;  // the hole pull: across, and down from the top of the drawer
+const cornerR = (w, h) => Math.min(FILLET, w*0.45, h*0.45);   // less on a small front
+const DRMAX  = 48;             // the widest a drawer is made; past it, it is divided
+const DRTALL = 12;             // and the tallest; past it, it is a door
+const DOORW = 30, DOORH = 60;  // the biggest door; past either the chamber stands open
+const BOTUP  = 3/8;            // the drawer's bottom sits this far up its sides
+const CWMIN = 4, CHMIN = 3;    // the smallest clear chamber
+const WMIN = 12, DMIN = 12, DMAX = 24, HMIN = 5;
+const FOOTMAX = 24;
+const PROP = 48;               // the widest deck the file leaves unpropped
+const MAXCH = 120;
+/* the sheet and the cutter */
+const SHEETS = { '4x8':{ name:'4 × 8', L:96, W:48 }, '5x10':{ name:'5 × 10', L:120, W:60 } };
+const EDGE = 1/4;              // kept clear round the sheet
+const GAP  = 1/2;              // and between one part and the next
+/* the dowel: 8 x 30 mm, the flat-pack one, or 6 x 30 in thin sheet */
+const DOWLEN = 30/IN;
+const INSET = 1.25, PITCH = 6;  // from the end of a joint, and the most between two
+
+/* the hinge: a 35 mm cup 5 mm in from the edge, and a plate on two 5 mm
+   holes 32 apart, 37 back from the inside of the door */
+const CUP    = { d:35/IN, deep:12.5/IN, edge:22.5/IN };
+const PLATE  = { d:5/IN,  deep:12/IN, gap:32/IN, back:37/IN };
+const HINGET = 5/8;            // the thinnest door a cup will go into
+
+const RAD = Math.PI/180;
+const FACES = { F:{az:0,   name:'FRONT'},
+                R:{az:90,  name:'RIGHT END'},
+                B:{az:180, name:'BACK'},
+                L:{az:270, name:'LEFT END'} };
+const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
+
+/* ── the tree ─────────────────────────────────────────────────────── */
+let nid = 1;
+const leaf  = dr => ({ id:nid++, dr:dr !== false });
+/* dir 'x' stands panels between its kids, 'z' lays them */
+const split = (dir, kids, w) => ({ id:nid++, dir, kids, w:w || kids.map(() => 1) });
+const row = (n, dr) => n > 1 ? split('x', Array.from({length:n}, () => leaf(dr))) : leaf(dr);
+const col = (n, dr) => n > 1 ? split('z', Array.from({length:n}, () => leaf(dr))) : leaf(dr);
+
+/* Low to tall. Stock and Wide are objects in the two files. A 'z' split
+   counts from the bottom up. */
+const PRESETS = [
+  ['Stock',    41.25, 18, 18, 5.25,  () => split('x', [leaf(), leaf()], [25.5, 13.5])],
+  ['Wide',     48,    24, 24, 11.25, () => leaf()],
+  ['Credenza', 72,    18, 30, 6,     () => split('x', [leaf(), leaf(), col(3), leaf(), leaf()], [13, 13, 15.5, 13, 13])],
+  ['Media',    84,    18, 22, 6,     () => split('x', [col(2), leaf(false), col(2)], [20, 36, 20])],
+  ['Dresser',  60,    20, 36, 4,     () => split('z', [row(2), row(2), row(3)], [11.5, 10, 7.5])],
+  ['Wardrobe', 48,    23.5, 84, 3,   () => split('z', [row(2), row(2), leaf(false)], [10.5, 56, 11.5])],
+  ['Bookcase', 36,    12, 84, 3,     () => split('z', [row(2), ...Array.from({length:5}, () => leaf(false))], [11, 11.8, 11.8, 11.8, 11.8, 11.8])],
+  ['Built-in', 96,    23.5, 95.5, 3.5, () => split('x', [
+      split('z', [leaf(), leaf(), leaf(), leaf(), leaf(false)], [11, 9, 7, 28, 30]),
+      split('z', [row(2), split('x', [col(2,false), col(3,false)], [1,1]), leaf(false)], [11, 50, 24]),
+      split('z', [leaf(), leaf(), leaf(), leaf(), leaf(false)], [11, 9, 7, 28, 30])
+    ], [26, 38, 26])]
+];
+
+const S = {
+  W:41.25, D:18, H:18, foot:5.25, t:0.75,
+  sheet:'4x8', back:true, pull:'plain',
+  tree:null, sel:0, edge:null,       // a chamber in hand, or a panel between two
+  apart:0,                       // the pieces drawn off one another
+  face:null, plan:false, col:null,
+  az:45*RAD, el:35.264*RAD, scale:60, tx:0, ty:0, tz:9
+};
+const dowMM   = () => S.t >= 0.65 ? 8 : 6;
+const dowD    = () => dowMM()/IN;
+const dowIn   = () => Math.min(1/2, S.t*2/3);        // how much of it goes in the face
+const faceDeep = () => dowIn() + 1/32;               // and the holes, with room for glue
+const edgeDeep = () => DOWLEN - dowIn() + 1/16;
+
+const FIN = (window.Finish && window.Finish.list) || [{ name:'Raw', hex:null }];
+const finName = h => (FIN.find(c => c.hex === h) || FIN[0]).name;
+const finMat = h => h ? [parseInt(h.slice(1,3),16)/255, parseInt(h.slice(3,5),16)/255,
+                         parseInt(h.slice(5,7),16)/255, 1] : [0,0,0,0];
+S.col = window.Finish ? window.Finish.get() : null;
+function setFinish(hex){
+  S.col = hex;
+  if(window.Finish) window.Finish.set(hex);
+  snap(); sync();
+  say('Finish · ' + finName(hex));
+}
+window.addEventListener('finishchange', e => {
+  const c = (e.detail && e.detail.color) || null;
+  if(c === S.col) return;
+  S.col = c; sync();
+});
+const A = { az:S.az, el:S.el, scale:S.scale, tx:0, ty:0, tz:9 };
+
+const trim = (v, n) => String(+(+v).toFixed(n == null ? 3 : n));
+const inch = v => trim(v, 2);
+const mm   = v => Math.round(v*IN);
+
+let msgTimer = 0;
+function say(t){
+  const e = document.getElementById('st-msg');
+  e.textContent = t; e.style.opacity = '1';
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => { e.style.opacity = '0'; }, 4200);
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   1 · LAYOUT
+   Sizes are kept as weights, so stretching the case stretches the
+   chambers with it, and nothing is ever let under its minimum.
+   ══════════════════════════════════════════════════════════════════ */
+function minOf(n, ax){
+  if(!n.kids) return ax === 'x' ? CWMIN : CHMIN;
+  const m = n.kids.map(k => minOf(k, ax));
+  return n.dir === ax ? m.reduce((a,b) => a+b, 0) + (m.length-1)*S.t : Math.max(...m);
+}
+function share(avail, w, mins){
+  const out = w.map(() => 0), held = w.map(() => false);
+  for(;;){
+    let room = avail, tot = 0;
+    w.forEach((v,i) => { if(held[i]) room -= mins[i]; else tot += v; });
+    let again = false;
+    w.forEach((v,i) => {
+      if(held[i]){ out[i] = mins[i]; return; }
+      out[i] = room*v/(tot || 1);
+      if(out[i] < mins[i] - 1e-9){ held[i] = true; again = true; }
+    });
+    if(!again) return out;
+  }
+}
+function walk(n, fn, parent, i){
+  fn(n, parent, i);
+  if(n.kids) n.kids.forEach((k, j) => walk(k, fn, n, j));
+}
+function leaves(){ const o = []; walk(S.tree, n => { if(!n.kids) o.push(n); }); return o; }
+function find(id){ let r = null; walk(S.tree, (n,p,i) => { if(n.id === id) r = { n, p, i }; }); return r; }
+
+const stock = () => SHEETS[S.sheet];
+/* the longest piece a sheet will give, and the case that makes */
+const longest = () => stock().L - EDGE*2;
+const wMax = () => Math.min(stock().L, longest() + 2*S.t);
+const hMax = () => longest();
+const wMinNow = () => Math.max(WMIN, minOf(S.tree, 'x') + 2*S.t);
+const hMinNow = () => Math.max(HMIN, S.foot + 2*S.t + minOf(S.tree, 'z'));
+const footMax = () => Math.min(FOOTMAX, S.H - 2*S.t - minOf(S.tree, 'z'));
+
+/* ══════════════════════════════════════════════════════════════════
+   2 · PIECES
+   A piece is a box in the world, a thickness axis, a grain axis, the
+   holes in its faces and the holes in its ends. A joint is never
+   described twice: the end of one piece against the face of another is
+   enough to say where every dowel goes, and both sets of holes come
+   from the same dowels.
+   ══════════════════════════════════════════════════════════════════ */
+let parts = [], cells = [], spans = 0;
+const parted = (name, role, n, g, lo, hi, x) =>
+  Object.assign({ name, role, n, g, lo, hi, holes:[], ends:[], bores:[], leaf:0, node:0, i:0, off:[0,0,0] }, x || {});
+/* the end of 'by' stands against a face of 'into' */
+function join(into, by){
+  const a = into.n, k = 3 - a - by.n;                  // through the face, and along the joint
+  const s = (by.lo[a]+by.hi[a]) > (into.lo[a]+into.hi[a]) ? 1 : -1;
+  const lo = Math.max(into.lo[k], by.lo[k]), hi = Math.min(into.hi[k], by.hi[k]), len = hi-lo;
+  const m = Math.min(INSET, len/4), n = Math.max(2, Math.ceil((len-2*m)/PITCH)+1);
+  const both = into.role === 'div' || into.role === 'bottom', shift = s > 0 ? 0 : 0.5;
+  const at = [];
+  for(let i=0;i<n;i++){
+    let v = lo + m + (len-2*m)*i/(n-1);
+    if(both){
+      const o = -S.D/2*(k === 1) - S.W/2*(k === 0) + shift;      // counted from front, left, floor
+      v = clamp(Math.round(v-o), Math.ceil(lo+m-o-1e-6), Math.floor(hi-m-o+1e-6)) + o;
+    }
+    if(!at.length || v - at[at.length-1] > 0.5) at.push(v);
+  }
+  for(const v of at){
+    const p = [0,0,0];
+    p[a] = s > 0 ? into.hi[a] : into.lo[a]; p[k] = v; p[by.n] = (by.lo[by.n]+by.hi[by.n])/2;
+    into.holes.push({ p, a, s }); by.ends.push({ p, a, s });
+  }
+}
+/* what a hole takes out of a piece, as a box */
+function taken(p, axis, dir, deep, d){
+  const lo = p.map(v => v - d/2), hi = p.map(v => v + d/2), e = p[axis] + dir*deep;
+  lo[axis] = Math.min(p[axis], e); hi[axis] = Math.max(p[axis], e);
+  return { lo, hi };
+}
+/* Doors that stand side by side at one height, with only a panel between
+   them, go in twos from the left; an odd one out is hung on its right. */
+function pairUp(){
+  const near = (a, b) => Math.abs(a-b) < 1e-6;
+  const doors = cells.filter(c => isDoor(c.n)).sort((a,b) => a.x0 - b.x0), done = new Set();
+  for(const c of doors) c.n.left = false;
+  for(const c of doors) if(!done.has(c)){
+    const d = doors.find(q => near(q.x0, c.x1 + S.t) && near(q.z0, c.z0) && near(q.z1, c.z1));
+    if(d){ c.n.left = true; done.add(d); }
+  }
+}
+const WEB = 0.08;                          // the least left between two holes
+/* Hinges up the hung edge of a door, and their plates on the panel it
+   hangs from. Each slides up or down from its proper height until the
+   plate is clear of every dowel in that panel. */
+let loose = 0;                             // hinges there was no room for
+function hang(F, by){
+  if(S.t < HINGET) return;
+  const h = F.hi[2]-F.lo[2], n = h < 5 ? 1 : h <= 35.5 ? 2 : h <= 63 ? 3 : h <= 79 ? 4 : 5;
+  const m = clamp(h*0.2, 1.25, 3.5), s = F.left ? 1 : -1;     // which way the panel faces the door
+  const x = s > 0 ? by.hi[0] : by.lo[0], y = F.hi[1] + PLATE.back;
+  const full = [...by.holes.map(q => taken(q.p, q.a, -q.s, faceDeep(), dowD())),
+                ...by.ends.map(q => taken(q.p, q.a, q.s, edgeDeep(), dowD())),
+                ...by.bores.map(q => taken(q.p, q.a, -q.s, q.deep, q.d))];
+  const pair = z => [z - PLATE.gap/2, z + PLATE.gap/2].map(v => [x, y, v]);
+  const clear = z => pair(z).every(p => {
+    const b = taken(p, 0, -s, PLATE.deep, PLATE.d);
+    return full.every(q => [0,1,2].some(k => b.lo[k] > q.hi[k]+WEB || q.lo[k] > b.hi[k]+WEB));
+  });
+  let last = -1e9;
+  for(let i=0;i<n;i++){
+    const want = n < 2 ? (F.lo[2]+F.hi[2])/2 : F.lo[2] + m + (h-2*m)*i/(n-1);
+    let at = null;
+    for(let k=0;k<=48 && at === null;k++) for(const z of [want + k/8, want - k/8])
+      if(at === null && z >= F.lo[2]+1 && z <= F.hi[2]-1 && z > last+2.25 && clear(z)) at = z;
+    if(at === null){ loose++; continue; }
+    last = at;
+    F.bores.push({ p:[s > 0 ? F.lo[0]+CUP.edge : F.hi[0]-CUP.edge, F.hi[1], at], a:1, s:1, d:CUP.d, deep:CUP.deep, kind:'CUP' });
+    for(const p of pair(at)) by.bores.push({ p, a:0, s, d:PLATE.d, deep:PLATE.deep, kind:'PLATE' });
+  }
+}
+function build(){
+  const { W, D, H, foot, t } = S;
+  const x0 = -W/2, x1 = W/2, f = -D/2, b = D/2;
+  parts = []; cells = []; spans = 0;
+  const hung = [];
+  const add = p => { parts.push(p); return p; };
+  const L = add(parted('Side', 'side', 0, 2, [x0,f,0], [x0+t,b,H]));
+  const R = add(parted('Side', 'side', 0, 2, [x1-t,f,0], [x1,b,H]));
+  const deck = (role, z) => {
+    const p = add(parted('Deck', role, 2, 0, [x0+t,f,z], [x1-t,b,z+t]));
+    join(L, p); join(R, p); return p;
+  };
+  const B = deck('bottom', foot), T = deck('top', H-t);
+  /* a deck wider than the file ever drew one is propped off the floor */
+  const clear = W - 2*t, props = foot >= 1 ? Math.ceil(clear/PROP - 1e-6) - 1 : 0;
+  for(let i=1;i<=props;i++){
+    const c = x0 + t + clear*i/(props+1);
+    join(B, add(parted('Leg', 'leg', 0, 2, [c-t/2,f,0], [c+t/2,b,foot])));
+  }
+  const place = (n, ax0, ax1, az0, az1, bd) => {
+    n.cw = ax1-ax0; n.ch = az1-az0;
+    if(!n.kids){ chamber(n, ax0, ax1, az0, az1, bd); return; }
+    const isX = n.dir === 'x', lo = isX ? ax0 : az0, len = isX ? n.cw : n.ch;
+    const k = n.kids.length;
+    const sz = share(len - (k-1)*t, n.w, n.kids.map(c => minOf(c, n.dir)));
+    n.size = sz;
+    /* the panels first, because each kid is bounded by two of them */
+    const pan = []; let at = lo;
+    for(let i=0;i<k-1;i++){
+      at += sz[i];
+      const x = { node:n.id, i };
+      const p = isX
+        ? parted('Divider','div', 0, 2, [at,f,az0], [at+t,b,az1], x)
+        : parted('Shelf','div',   2, 0, [ax0,f,at], [ax1,b,at+t], x);
+      add(p); pan.push(p);
+      if(isX){ join(bd.B, p); join(bd.T, p); } else { join(bd.L, p); join(bd.R, p); }
+      at += t;
+    }
+    at = lo;
+    n.kids.forEach((c, i) => {
+      const lp = pan[i-1], hp = pan[i];
+      if(isX) place(c, at, at+sz[i], az0, az1, { L:lp||bd.L, R:hp||bd.R, B:bd.B, T:bd.T });
+      else    place(c, ax0, ax1, at, at+sz[i], { L:bd.L, R:bd.R, B:lp||bd.B, T:hp||bd.T });
+      at += sz[i] + t;
+    });
+  };
+  const chamber = (n, cx0, cx1, cz0, cz1, bd) => {
+    cells.push({ n, x0:cx0, x1:cx1, z0:cz0, z1:cz1 });
+    spans = Math.max(spans, cx1-cx0);
+    /* a drawer always has the case closed behind it; an open chamber
+       has a back if it is asked for */
+    if(fronted(n) || S.back){
+      const p = add(parted('Back','back', 1, 0, [cx0,b-t,cz0], [cx1,b,cz1], { leaf:n.id }));
+      for(const k of ['L','R','B','T']) join(bd[k], p);
+    }
+    if(!fronted(n)) return;
+    const X = { leaf:n.id }, r = REVEAL, e = b - t - r;       // e: where the drawer stops
+    if(isDoor(n)){
+      const F = add(parted('Door','front', 1, 2, [cx0+r,f,cz0+r], [cx1-r,f+t,cz1-r], { ...X, door:true }));
+      hung.push([F, bd, n]);
+      return;
+    }
+    const a0 = cx0+r, a1 = cx1-r, z0 = cz0+r, z1 = cz1-r - (S.pull === 'gap' ? LIP : 0);
+    const F  = add(parted('Drawer front','front', 1, 0, [a0,f,z0],   [a1,f+t,z1], X));
+    const K  = add(parted('Drawer back', 'dback', 1, 0, [a0,e-t,z0], [a1,e,z1], X));
+    const s0 = add(parted('Drawer side', 'dside', 0, 1, [a0,f+t,z0],   [a0+t,e-t,z1], X));
+    const s1 = add(parted('Drawer side', 'dside', 0, 1, [a1-t,f+t,z0], [a1,e-t,z1], X));
+    const bt = add(parted('Drawer bottom','dbot', 2, 0, [a0+t, f+t, z0+BOTUP], [a1-t, e-t, z0+BOTUP+t], X));
+    /* behind the corner pull the box stops under the curve, level all
+       round, so there is somewhere for a hand to go */
+    if(S.pull === 'corner'){
+      const R = cornerR(a1-a0, z1-z0);
+      F.arc = [1, 0, 1, R];                                    // which end of x, y, z
+      for(const p of [K, s0, s1]) p.hi[2] = z1 - R;
+    }
+    if(S.pull === 'hole') F.bore = [(a0+a1)/2, 0, z1 - BOREUP - BORE/2];
+    for(const p of [s0,s1]){ join(F,p); join(K,p); }
+    for(const p of [F,K,s0,s1]) join(p, bt);
+  };
+  place(S.tree, x0+t, x1-t, foot+t, H-t, { L, R, B, T });
+  loose = 0;
+  pairUp();
+  for(const [F, bd, n] of hung){
+    const [x0, , z0] = F.lo, [x1, , z1] = F.hi, L = n.left;
+    F.left = L;
+    if(S.pull === 'gap'){ if(L) F.hi[0] -= LIP; else F.lo[0] += LIP; }
+    if(S.pull === 'corner') F.arc  = [L ? 1 : 0, 0, 1, cornerR(x1-x0, z1-z0)];
+    if(S.pull === 'hole')   F.bore = [L ? x1 - BOREUP - BORE/2 : x0 + BOREUP + BORE/2, 0, (z0+z1)/2];
+    hang(F, L ? bd.L : bd.R);
+  }
+  offsets();
+}
+/* where each piece is drawn, as against where it goes: drawers come
+   forward, and Apart spreads the lot off its own centre so that every
+   dowel comes clear of its hole */
+const runOf  = () => (S.D - S.t*3)*0.82;               // how far one comes out
+/* which kind of front a chamber takes: a door if it is too tall for a
+   drawer, then the one picked for it by hand, or else a door if it is
+   taller than it is wide */
+const tooTall = n => n.ch - 2*REVEAL > DRTALL + 1e-6;
+const doorish = n => tooTall(n) ? true : n.as ? n.as === 'door' : n.ch > n.cw + 1e-6;
+const tooBig = n => n.cw - 2*REVEAL > DOORW + 1e-6 || n.ch - 2*REVEAL > DOORH + 1e-6;
+/* whether a chamber has a front, as against whether one was asked for */
+const fronted = n => !!n.dr && !(doorish(n) && tooBig(n));
+const isDoor = n => fronted(n) && doorish(n);
+const pullOf = n => isDoor(n) || !fronted(n) ? 0 : (n.o || 0)*runOf();
+/* a door turns a quarter about the front of the edge it is hung on */
+const swingOf = (n, x, y) => { const w = isDoor(n) && (n.o || 0)*Math.PI/2*(n.left ? -1 : 1); return w ? { x, y, c:Math.cos(w), s:Math.sin(w) } : null; };
+const swung = (w, q) => { const x = q[0]-w.x, y = q[1]-w.y; return [w.x + w.c*x - w.s*y, w.y + w.s*x + w.c*y, q[2]]; };
+function offsets(){
+  const e = S.apart, by = new Map(cells.map(c => [c.n.id, c]));
+  for(const p of parts){
+    const c = [0,1,2].map(k => (p.lo[k]+p.hi[k])/2);
+    let ox = 0, oy = 0, oz = 0;
+    if(p.leaf && p.role !== 'back') oy -= pullOf(by.get(p.leaf).n);
+    if(e > 0){
+      const q = by.get(p.leaf);
+      const cx = q ? (q.x0+q.x1)/2 : c[0], cz = q ? (q.z0+q.z1)/2 : c[2];
+      ox = cx*e*0.6; oz = cz*e*0.6;
+      if(p.role === 'back') oy += S.D*0.6*e;
+      else if(q){
+        oy -= S.D*1.1*e;
+        ox += (c[0]-cx)*0.35*e; oy += c[1]*0.5*e; oz += (c[2]-cz)*0.6*e;
+      }
+    }
+    p.off = [ox, oy, oz];
+    p.swing = p.door ? swingOf(by.get(p.leaf).n, (p.left ? p.lo[0] : p.hi[0])+ox, p.lo[1]+oy) : null;
+  }
+}
+
+/* ── changing the tree ────────────────────────────────────────────── */
+function hold(n){ if(n && n.size) n.w = n.size.slice(); }
+const sel = () => { const h = S.sel && find(S.sel); return h && !h.n.kids ? h : null; };
+function splitSel(dir){
+  const h = sel(); if(!h) return;
+  if(leaves().length >= MAXCH){ say(MAXCH + ' chambers is the limit'); return; }
+  const { n, p, i } = h, have = dir === 'x' ? n.cw : n.ch, need = 2*(dir === 'x' ? CWMIN : CHMIN) + S.t;
+  if(have < need - 1e-6){ say('That chamber is too small to split - it wants ' + inch(need) + ' in'); return; }
+  const half = (have - S.t)/2, twin = { ...leaf(n.dr), as:n.as };
+  if(p && p.dir === dir){
+    hold(p); p.kids.splice(i+1, 0, twin); p.w.splice(i, 1, half, half);
+  } else {
+    const s = split(dir, [n, twin]);
+    if(p) p.kids[i] = s; else S.tree = s;
+  }
+  done(dir === 'x' ? 'Split vertical' : 'Split horizontal');
+}
+/* the panel in hand; a chamber in hand always comes first */
+function edge(){
+  const h = !S.sel && S.edge && find(S.edge.node);
+  return h && h.n.kids && S.edge.i < h.n.kids.length-1 ? { n:h.n, i:S.edge.i } : null;
+}
+const edgeWord = n => n.dir === 'x' ? 'divider' : 'shelf';
+/* Two neighbours with the panel between them gone. Two plain chambers
+   are one; a plain one is taken over by whatever divides the other; two
+   divided the same way are joined level by level, so shelves run
+   through. Only where the two cannot be lined up does the busier win. */
+let uneven = false;                      // whether the last merge had to choose
+function merge(a, b, dir){
+  const size = n => dir === 'x' ? n.cw : n.ch, list = n => n.dir === dir ? n.kids : [n];
+  const la = list(a), lb = list(b);
+  if(la.length + lb.length > 2){
+    const p = la[la.length-1], q = lb[0], mid = merge(p, q, dir);
+    return split(dir, [...la.slice(0,-1), mid, ...lb.slice(1)],
+      [...la.slice(0,-1).map(size), size(p)+size(q)+S.t, ...lb.slice(1).map(size)]);
+  }
+  const big = size(a) >= size(b) ? a : b;
+  if(!a.kids && !b.kids) return big;
+  if(!a.kids) return b;
+  if(!b.kids) return a;
+  if(a.kids.length === b.kids.length)
+    return split(a.dir, a.kids.map((k,j) => merge(k, b.kids[j], dir)), big.size.slice());
+  uneven = true;
+  const count = n => n.kids ? n.kids.reduce((s,k) => s + count(k), 0) : 1;
+  return count(a) >= count(b) ? a : b;
+}
+/* Whether taking out what is picked would leave a drawer wider than one
+   is made. It is tried on the real thing and put back. */
+function tooWide(){
+  const was = JSON.stringify(S.tree), pick = S.sel, held = S.edge;
+  (edge() ? takeEdge : takeSel)(); build();
+  const over = leaves().some(n => n.dr && !doorish(n) && n.cw > DRMAX + 2*REVEAL + 1e-6);
+  S.tree = JSON.parse(was); S.sel = pick; S.edge = held; build();
+  return over;
+}
+const NOTWIDE = 'That would make a drawer wider than ' + DRMAX + ' in';
+function takeEdge(){
+  const e = edge();
+  const { n, i } = e, word = edgeWord(n);
+  hold(n);
+  walk(n, k => { if(k !== n) hold(k); });
+  uneven = false;
+  const one = merge(n.kids[i], n.kids[i+1], n.dir);
+  n.w.splice(i, 2, n.w[i] + n.w[i+1] + S.t);
+  n.kids.splice(i, 2, one);
+  if(n.kids.length === 1) collapse(n);
+  let q = one; while(q.kids) q = q.kids[0];
+  S.sel = q.id; S.edge = null;
+  return (word[0].toUpperCase() + word.slice(1) + ' out' + (uneven ? ' - the two sides did not line up, so the busier layout stays' : ''));
+}
+function removeSel(){
+  const h = sel();
+  if(!edge()){
+    if(!h) return;
+    if(!h.p){ say('The last chamber stays'); return; }
+  }
+  if(tooWide()){ say(NOTWIDE); return; }
+  done((edge() ? takeEdge : takeSel)());
+}
+function takeSel(){
+  const { p, i } = sel();
+  hold(p);
+  const j = i > 0 ? i-1 : 1;
+  p.w[j] += p.w[i] + S.t;                // the neighbour takes the room, and the panel's
+  p.kids.splice(i, 1); p.w.splice(i, 1);
+  const kept = p.kids[Math.min(j, p.kids.length-1)];
+  if(p.kids.length === 1) collapse(p);
+  let q = kept; while(q.kids) q = q.kids[0];
+  S.sel = q.id;
+  return 'Chamber out';
+}
+/* a split with one kid is not a split; and a kid that then runs the
+   same way as what it landed in is poured into it */
+function collapse(p){
+  const only = p.kids[0], h = find(p.id);
+  if(!h.p){ S.tree = only; return; }
+  const g = h.p;
+  if(only.kids && only.dir === g.dir){
+    hold(g); hold(only);
+    g.kids.splice(h.i, 1, ...only.kids); g.w.splice(h.i, 1, ...only.w);
+  } else g.kids[h.i] = only;
+}
+function setGrid(nx, nz){
+  const all = leaves(), dr = all.filter(n => n.dr).length*2 >= all.length;
+  nx = clamp(Math.round(nx), 1, 12); nz = clamp(Math.round(nz), 1, 12);
+  nx = Math.min(nx, Math.max(1, Math.floor((S.W - 2*S.t + S.t)/(CWMIN + S.t) + 1e-6)));
+  nz = Math.min(nz, Math.max(1, Math.floor((S.H - S.foot - 2*S.t + S.t)/(CHMIN + S.t) + 1e-6)));
+  S.tree = nx > 1 ? split('x', Array.from({length:nx}, () => col(nz, dr))) : col(nz, dr);
+  S.sel = leaves()[0].id;
+  done(nx + ' across, ' + nz + ' up');
+}
+/* the tree read back as an even grid, or nothing if it is not one */
+function gridNow(){
+  const t = S.tree, even = w => w.every(v => Math.abs(v - w[0]) < 1e-6);
+  const up = n => !n.kids ? 1 : n.dir === 'z' && even(n.w) && n.kids.every(k => !k.kids) ? n.kids.length : 0;
+  if(!t.kids || t.dir === 'z'){ const u = up(t); return u ? [1,u] : null; }
+  const u = t.kids.map(up);
+  return even(t.w) && u[0] && u.every(v => v === u[0]) ? [u.length, u[0]] : null;
+}
+/* a panel moved: one neighbour gains what the other loses */
+function movePanel(node, i, first){
+  hold(node);
+  const m0 = minOf(node.kids[i], node.dir), m1 = minOf(node.kids[i+1], node.dir);
+  const sum = node.w[i] + node.w[i+1];
+  const v = clamp(Math.round(first*16)/16, m0, sum - m1);
+  node.w[i] = v; node.w[i+1] = sum - v;
+}
+/* a chamber's own width or height, typed */
+function setCell(ax, v){
+  const h = sel(); if(!h || !isFinite(v)) return;
+  let at = h;
+  while(at.p && at.p.dir !== ax) at = find(at.p.id);
+  if(!at.p){
+    if(ax === 'x') setDim('W', v + 2*S.t); else setDim('H', v + 2*S.t + S.foot);
+    return;
+  }
+  const { p, i } = at; hold(p);
+  if(i < p.kids.length-1) movePanel(p, i, v);
+  else movePanel(p, i-1, p.w[i-1] + p.w[i] - v);
+}
+function setDrawer(on){
+  const h = sel(); if(!h) return;
+  h.n.dr = on; if(!on) h.n.o = 0;
+  if(on && !fronted(h.n)){ h.n.dr = true; done('Too big for a door - split it to close it'); return; }
+  const word = doorish(h.n) ? 'Door' : 'Drawer';
+  done(word + (on ? ' in' : ' out'));
+}
+/* a front of a given kind, asked for: it stays that kind as it is
+   resized, short of a drawer grown too tall */
+function setFront(kind){
+  const h = sel(); if(!h) return;
+  h.n.dr = true; h.n.as = kind; h.n.o = 0;
+  done(kind === 'door' ? 'A door, whatever its size' : 'A drawer, up to ' + DRTALL + ' in tall');
+}
+function allDrawers(on){
+  for(const n of leaves()){ n.dr = on; if(!on) n.o = 0; }
+  done(on ? 'Fronts throughout' : 'No fronts');
+}
+function done(msg){
+  remake(); reframe(); const cut = snap(); sync();
+  if(msg) say(msg + (cut ? ' - ' + WIDEST : ''));
+}
+/* how many of each, said */
+function tally(){
+  const all = leaves().filter(fronted), d = all.filter(isDoor).length, w = all.length - d;
+  const say = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+  return w || !d ? say(w, 'drawer') + (d ? ', ' + say(d, 'door') : '') : say(d, 'door');
+}
+const WIDEST = DRMAX + ' in is the widest a drawer goes, so it was divided';
+/* Divide any drawer too wide to make. While a hand is still on a size
+   the division is provisional: it comes out again if the room shrinks
+   back. settleWide() keeps it, as a divider like any other. */
+function divideWide(){
+  let again = false;
+  const all = []; walk(S.tree, (n,p,i) => all.push([n,p,i]));
+  const swap = (p, i, n) => { if(p) p.kids[i] = n; else S.tree = n; again = true; };
+  for(const [n,p,i] of all) if(!n.kids || n.auto){
+    const one = n.auto ? n.kids[0] : n, room = DRMAX + 2*REVEAL;
+    if(!one.dr) continue;
+    /* a door is not divided: too big, it is left off */
+    const k = doorish({ ...one, cw:n.cw, ch:n.ch }) ? 1 : Math.ceil((n.cw + S.t)/(room + S.t) - 1e-6);
+    if(k === (n.auto ? n.kids.length : 1)) continue;
+    if(k < 2){ swap(p, i, one); continue; }
+    const s = split('x', [one, ...Array.from({length:k-1}, () => ({ ...leaf(true), as:one.as }))]);
+    s.auto = true; for(const q of s.kids) q.o = one.o;
+    swap(p, i, s);
+  }
+  if(again) build();
+}
+function settleWide(){
+  const auto = []; walk(S.tree, n => { if(n.auto) auto.push(n); });
+  for(const n of auto){
+    const { p, i } = find(n.id);
+    hold(n); delete n.auto;
+    if(p && p.dir === 'x'){ hold(p); p.kids.splice(i, 1, ...n.kids); p.w.splice(i, 1, ...n.w); }
+  }
+  if(auto.length) remake();
+  return auto.length > 0;
+}
+
+/* ── the figures ──────────────────────────────────────────────────── */
+const DIMS = {
+  W:   { label:'Width'  },
+  D:   { label:'Depth'  },
+  H:   { label:'Height' },
+  foot:{ label:'Legs'   }
+};
+const range = k => k === 'W' ? [wMinNow(), wMax()] : k === 'H' ? [hMinNow(), hMax()]
+               : k === 'D' ? [DMIN, DMAX] : [0, Math.max(0, footMax())];
+function setDim(k, v){
+  const [lo, hi] = range(k), q = Math.round(v*16)/16;
+  S[k] = clamp(q, lo, hi);
+  if(q > hi + 0.05) say(k === 'D' ? '24 in deep is the most' : k === 'foot' ? 'The chambers need the rest'
+    : 'As long as a ' + stock().name + ' sheet will give');
+  else if(q < lo - 0.05) say(k === 'foot' ? 'On the floor' : inch(lo) + ' in is the least these chambers allow');
+}
+function setThick(v){
+  if(!isFinite(v)) return;
+  S.t = clamp(v, 0.45, 1); settle();
+}
+/* whatever changed, the case still has to hold its chambers and still
+   has to come out of the sheet */
+function settle(){
+  S.W = clamp(S.W, wMinNow(), Math.max(wMinNow(), wMax()));
+  S.H = Math.min(S.H, hMax());
+  S.foot = clamp(S.foot, 0, Math.max(0, footMax()));
+  S.H = Math.max(S.H, Math.min(hMinNow(), hMax()));
+}
+function applyPreset(p){
+  if(p[1] > wMax() || p[3] > hMax()) S.sheet = '5x10';
+  S.t = 0.75;
+  S.tree = p[5](); S.W = p[1]; S.D = p[2]; S.H = p[3]; S.foot = p[4];
+  S.sel = leaves()[0].id; S.name = p[0];
+  settle(); remake(); snap(); fitView(); sync();
+  say(p[0] + ' · ' + p[1] + ' × ' + p[2] + ' × ' + p[3] + ' in');
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   3 · THE CUT
+   Each piece laid flat, drilled side up, grain along the sheet; then the
+   pieces packed; then the lot written out as a DXF.
+   ══════════════════════════════════════════════════════════════════ */
+function flat(p){
+  const g = p.g, n = p.n, o = 3 - g - n;
+  const U = p.hi[g]-p.lo[g], V = p.hi[o]-p.lo[o];
+  /* seen from the face that (grain, other) are right-handed about */
+  const right = (g+1)%3 === o ? 1 : -1;
+  const at = h => ({ u:h.p[g]-p.lo[g], v:h.p[o]-p.lo[o] });
+  const all = [...p.holes, ...p.bores];
+  let holes = all.map(h => ({ ...at(h), side:h.s === right ? 'A' : 'B', d:h.d, kind:h.kind }));
+  let ends  = p.ends.map(h => ({ ...at(h), du:h.a === g ? h.s : 0, dv:h.a === o ? h.s : 0 }));
+  if(holes.length && holes.every(h => h.side === 'B')){
+    holes = holes.map(h => ({ ...h, u:U-h.u, side:'A' }));
+    ends  = ends.map(h => ({ u:U-h.u, v:h.v, du:-h.du, dv:h.dv }));
+  }
+  const back = all.length && all.every(h => h.s !== right);
+  const arc  = p.arc && { u:back ? 1-p.arc[g] : p.arc[g], v:p.arc[o], R:p.arc[3] };
+  const bu   = p.bore && p.bore[g]-p.lo[g];
+  const bore = p.bore && { u:back ? U-bu : bu, v:p.bore[o]-p.lo[o] };
+  const by = (a,b) => (a.side||'') < (b.side||'') ? -1 : (a.side||'') > (b.side||'') ? 1
+    : Math.abs(a.u-b.u) > 1e-6 ? a.u-b.u : a.v-b.v;
+  holes.sort(by); ends.sort(by);
+  return { p, name:p.name, U, V, holes, ends, arc, bore, two:holes.some(h => h.side === 'B') };
+}
+/* a quarter turn, which is not a flip: the drilled side stays up */
+const turn = q => ({ ...q, U:q.V, V:q.U, turned:true,
+  arc:q.arc && { u:1-q.arc.v, v:q.arc.u, R:q.arc.R }, bore:q.bore && { u:q.V-q.bore.v, v:q.bore.u },
+  holes:q.holes.map(h => ({ ...h, u:q.V-h.v, v:h.u })),
+  ends:q.ends.map(h => ({ u:q.V-h.v, v:h.u, du:-h.dv, dv:h.du })) });
+/* the outline, anticlockwise; a point marked round runs to the next on a
+   quarter circle */
+function outline(q){
+  const o = [];
+  for(const [u,v,iu,iv,ou,ov] of [[0,0,0,1,1,0],[1,0,-1,0,0,1],[1,1,0,-1,-1,0],[0,1,1,0,0,-1]]){
+    const x = u*q.U, y = v*q.V, a = q.arc;
+    if(a && a.u === u && a.v === v) o.push([x+iu*a.R, y+iv*a.R, true], [x+ou*a.R, y+ov*a.R]);
+    else o.push([x, y]);
+  }
+  return o;
+}
+function cutlist(){
+  const groups = new Map(), out = [], big = [];
+  const Lx = longest(), Wx = stock().W - EDGE*2, ok = q => q.U <= Lx+1e-6 && q.V <= Wx+1e-6;
+  const r = v => v.toFixed(3);
+  for(const p of parts){
+    let q = flat(p);
+    if(!ok(q)){ const w = turn(q); if(ok(w)) q = w; else q.big = true; }
+    const key = [q.name, r(q.U), r(q.V), q.arc ? [q.arc.u, q.arc.v, r(q.arc.R)] : '', q.bore ? [r(q.bore.u), r(q.bore.v)] : '', ...q.holes.map(h => h.side+r(h.u)+r(h.v)+(h.kind||'')),
+      ...q.ends.map(h => 'E'+r(h.u)+r(h.v))].join('|');
+    let g = groups.get(key);
+    if(!g){ g = { no:groups.size+1, name:q.name, U:q.U, V:q.V, qty:0, big:!!q.big, two:q.two }; groups.set(key, g); }
+    g.qty++; q.no = g.no;
+    (q.big ? big : out).push(q);
+  }
+  return { groups:[...groups.values()], flats:out, big,
+    dowels:parts.reduce((a,p) => a + p.ends.length, 0),
+    hinges:parts.reduce((a,p) => a + p.bores.filter(h => h.kind === 'CUP').length, 0),
+    unhung:!parts.some(p => p.door) ? '' : S.t < HINGET ? 'The doors are not drilled: a hinge cup wants sheet of ' + HINGET + ' in or more.'
+      : loose ? loose + (loose > 1 ? ' hinges' : ' hinge') + ' could not be placed clear of the dowels.' : '' };
+}
+/* maximal rectangles, best short side: the free space is kept as every
+   largest rectangle still open, and a piece goes where it wastes least */
+function nest(flats){
+  const BW = longest() + GAP, BH = stock().W - EDGE*2 + GAP, sheets = [];
+  const order = flats.slice().sort((a,b) => b.V-a.V || b.U-a.U);
+  for(const q of order){
+    const w = q.U+GAP, h = q.V+GAP;
+    let best = null;
+    for(const s of sheets){
+      for(const f of s.free) if(w <= f.w+1e-6 && h <= f.h+1e-6){
+        const sc = Math.min(f.w-w, f.h-h);
+        if(!best || sc < best.sc) best = { s, f, sc };
+      }
+      if(best) break;
+    }
+    if(!best){
+      const s = { free:[{ x:0, y:0, w:BW, h:BH }], put:[] };
+      sheets.push(s); best = { s, f:s.free[0] };
+    }
+    const { s, f } = best, x = f.x, y = f.y, nf = [];
+    s.put.push({ q, x:x+EDGE, y:y+EDGE });
+    for(const r of s.free){
+      if(x >= r.x+r.w-1e-6 || x+w <= r.x+1e-6 || y >= r.y+r.h-1e-6 || y+h <= r.y+1e-6){ nf.push(r); continue; }
+      if(x > r.x+1e-6) nf.push({ x:r.x, y:r.y, w:x-r.x, h:r.h });
+      if(x+w < r.x+r.w-1e-6) nf.push({ x:x+w, y:r.y, w:r.x+r.w-x-w, h:r.h });
+      if(y > r.y+1e-6) nf.push({ x:r.x, y:r.y, w:r.w, h:y-r.y });
+      if(y+h < r.y+r.h-1e-6) nf.push({ x:r.x, y:y+h, w:r.w, h:r.y+r.h-y-h });
+    }
+    s.free = nf.filter((a,i) => !nf.some((b,j) => i !== j &&
+      a.x >= b.x-1e-6 && a.y >= b.y-1e-6 && a.x+a.w <= b.x+b.w+1e-6 && a.y+a.h <= b.y+b.h+1e-6 &&
+      (j < i || a.w*a.h < b.w*b.h - 1e-6)));
+  }
+  return sheets;
+}
+let job = null;
+function cutJob(){
+  if(!job){ job = cutlist(); job.sheets = nest(job.flats); }
+  return job;
+}
+function dxf(){
+  const J = cutJob(), sh = stock(), deep = v => '_' + dowMM() + 'MM_D' + v.toFixed(3).replace('.', '_');
+  const LA = 'DRILL_A' + deep(faceDeep()), LB = 'DRILL_B' + deep(faceDeep()), LE = 'EDGE_BORE' + deep(edgeDeep());
+  const own = { CUP:'_35MM_D' + CUP.deep.toFixed(3).replace('.', '_'), PLATE:'_5MM_D' + PLATE.deep.toFixed(3).replace('.', '_') };
+  const lay = h => h.kind ? h.kind + '_' + h.side + own[h.kind] : h.side === 'A' ? LA : LB;
+  const extra = [['CUP','A',30],['CUP','B',32],['PLATE','A',4],['PLATE','B',140]].filter(([k,s]) =>
+    J.flats.some(q => q.holes.some(h => h.kind === k && h.side === s))).map(([kind,side,c]) => [lay({ kind, side }), c]);
+  const LAY = [['SHEET',8],['CUT',1],['CUT_INSIDE',2],[LA,5],[LB,3],[LE,6],...extra,['LABEL',7]];
+  const o = [];
+  const w = (...a) => { for(let i=0;i<a.length;i+=2) o.push(String(a[i]), String(a[i+1])); };
+  const n = v => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(6);
+  const rect = (lay, x0, y0, x1, y1) => {
+    w(0,'POLYLINE', 8,lay, 66,1, 10,'0.0', 20,'0.0', 30,'0.0', 70,1);
+    for(const [x,y] of [[x0,y0],[x1,y0],[x1,y1],[x0,y1]]) w(0,'VERTEX', 8,lay, 10,n(x), 20,n(y), 30,'0.0');
+    w(0,'SEQEND', 8,lay);
+  };
+  const shape = (lay, q, X, Y) => {
+    w(0,'POLYLINE', 8,lay, 66,1, 10,'0.0', 20,'0.0', 30,'0.0', 70,1);
+    for(const [x,y,round] of outline(q)) w(0,'VERTEX', 8,lay, 10,n(X+x), 20,n(Y+y), 30,'0.0', 42,n(round ? Math.tan(Math.PI/8) : 0));
+    w(0,'SEQEND', 8,lay);
+  };
+  const hole = (lay, x, y, d) => w(0,'CIRCLE', 8,lay, 10,n(x), 20,n(y), 30,'0.0', 40,n((d || dowD())/2));
+  const line = (lay, x0, y0, x1, y1) => w(0,'LINE', 8,lay, 10,n(x0), 20,n(y0), 30,'0.0', 11,n(x1), 21,n(y1), 31,'0.0');
+  const text = (x, y, h, t) => w(0,'TEXT', 8,'LABEL', 10,n(x), 20,n(y), 30,'0.0', 40,n(h), 1,t);
+  w(0,'SECTION', 2,'HEADER', 9,'$ACADVER', 1,'AC1009', 9,'$INSUNITS', 70,1, 9,'$MEASUREMENT', 70,0, 0,'ENDSEC');
+  w(0,'SECTION', 2,'TABLES', 0,'TABLE', 2,'LTYPE', 70,1,
+    0,'LTYPE', 2,'CONTINUOUS', 70,0, 3,'Solid line', 72,65, 73,0, 40,'0.0', 0,'ENDTAB',
+    0,'TABLE', 2,'LAYER', 70,LAY.length);
+  for(const [l,c] of LAY) w(0,'LAYER', 2,l, 70,0, 62,c, 6,'CONTINUOUS');
+  w(0,'ENDTAB', 0,'ENDSEC', 0,'SECTION', 2,'ENTITIES');
+  J.sheets.forEach((s, i) => {
+    const X = i*(sh.L + 12), Y2 = sh.W + 12;
+    const back = s.put.some(k => k.q.two);
+    rect('SHEET', X, 0, X+sh.L, sh.W);
+    text(X, -3, 1.5, 'SHEET ' + (i+1) + ' OF ' + J.sheets.length + ' - FACE A' + (back ? ' - SECOND, AFTER THE FLIP' : ''));
+    for(const { q, x, y } of s.put){
+      shape('CUT', q, X+x, y);
+      if(q.bore) hole('CUT_INSIDE', X+x+q.bore.u, y+q.bore.v, BORE);
+      text(X+x+0.4, y+0.4, Math.min(0.6, q.V*0.3), q.no + ' ' + q.name.toUpperCase());
+      for(const h of q.holes) if(h.side === 'A') hole(lay(h), X+x+h.u, y+h.v, h.d);
+      /* bored into the end of the piece, so not a cut for the router: a
+         line on the centre of each, as long as the hole is deep */
+      const e = edgeDeep();
+      for(const h of q.ends) line(LE, X+x+h.u, y+h.v, X+x+h.u+h.du*e, y+h.v+h.dv*e);
+    }
+    if(back){
+      /* the same sheet turned over about its long edge, cut first */
+      rect('SHEET', X, Y2, X+sh.L, Y2+sh.W);
+      text(X, Y2-3, 1.5, 'SHEET ' + (i+1) + ' - FACE B - FIRST, THEN FLIP ABOUT THE LONG EDGE');
+      for(const { q, x, y } of s.put) for(const h of q.holes)
+        if(h.side === 'B') hole(lay(h), X+x+h.u, Y2+sh.W-(y+h.v), h.d);
+    }
+  });
+  w(0,'ENDSEC', 0,'EOF');
+  return o.join('\r\n') + '\r\n';
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   4 · GL
+   Orthographic, and drawn as meshes rather than marched: a built-in is
+   two hundred pieces, and pulled apart it is a thousand dowels.
+
+   The light is a few dozen depth maps, a cluster of them round the
+   key and the rest spread over the sky. They only change when the
+   object does, so turning it costs nothing but reading them.
+   ══════════════════════════════════════════════════════════════════ */
+const cvs = document.getElementById('gl');
+const gl = cvs.getContext('webgl2', { antialias:true, alpha:false, preserveDrawingBuffer:true });
+const NKEY = 10, NSKY = 34, NL = NKEY + NSKY;
+const SMAP = innerWidth <= 880 ? 512 : 768;
+const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x/l); };
+const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const KEYDIR = unit([-0.4575, -0.5968, 0.6565]);
+const LIGHTS = (() => {
+  const out = [], G = Math.PI*(3-Math.sqrt(5));
+  const a = unit(cross(KEYDIR, [0,0,1])), b = cross(a, KEYDIR);
+  for(let i=0;i<NKEY;i++){
+    const r = 0.20*Math.sqrt((i+0.5)/NKEY), q = i*G;
+    out.push(unit(KEYDIR.map((v,k) => v + a[k]*r*Math.cos(q) + b[k]*r*Math.sin(q))));
+  }
+  for(let i=0;i<NSKY;i++){
+    const z = 0.08 + 0.90*Math.pow((i+0.5)/NSKY, 0.75), r = Math.sqrt(1-z*z), q = i*G + 0.7;
+    out.push([r*Math.cos(q), r*Math.sin(q), z]);
+  }
+  return out;
+})();
+const VS = `#version 300 es
+layout(location=0) in vec3 aP;
+layout(location=1) in vec3 aN;
+layout(location=2) in vec2 aX;
+uniform vec4 uM[3];
+out vec3 vP; out vec3 vN; out vec2 vX;
+void main(){
+  vP = aP; vN = aN; vX = aX;
+  vec4 p = vec4(aP, 1.0);
+  gl_Position = vec4(dot(uM[0],p), dot(uM[1],p), dot(uM[2],p), 1.0);
+}`;
+const FSD = `#version 300 es
+precision mediump float;
+void main(){}`;
+const FS = `#version 300 es
+precision highp float;
+precision highp sampler2DArrayShadow;
+in vec3 vP; in vec3 vN; in vec2 vX;
+uniform sampler2DArrayShadow uMap;
+uniform vec4 uL[` + NL*3 + `];
+uniform vec3 uDir[` + NL + `];
+uniform vec3 uInk, uPaper, uFwd;
+uniform vec4 uMat;
+uniform float uTexel, uPly;
+uniform int uMode;                 // 0 piece, 1 ground, 2 line
+out vec4 outColor;
+const vec3 LFILL = vec3(0.8, -0.3, 0.28);
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.545); }
+float seen(int i, vec3 p, vec3 n){
+  /* the floor cannot shade itself, so out there the edges can be let go
+     soft: each map is read a little way off, a different way each time */
+  if(uMode == 1){
+    float a = 6.2832*hash(gl_FragCoord.xy + float(i)*7.3), r = sqrt(hash(gl_FragCoord.yx + float(i)*3.1));
+    p.xy += vec2(cos(a), sin(a))*r*uTexel*14.0*(1.15 - uDir[i].z);
+  }
+  vec4 q = vec4(p + n*uTexel*1.6 + uDir[i]*uTexel*0.6, 1.0);
+  vec3 s = vec3(dot(uL[i*3],q), dot(uL[i*3+1],q), dot(uL[i*3+2],q))*0.5 + 0.5;
+  if(any(greaterThan(abs(s - 0.5), vec3(0.499)))) return 1.0;
+  return texture(uMap, vec4(s.xy, float(i), s.z));
+}
+vec3 finish(vec4 m, float f, float b){
+  vec3 raw = mix(uPaper, uInk, (1.0 - f)*0.80);
+  vec3 lit = m.rgb*(0.12 + 1.02*f) + uPaper*(b*0.065 + pow(f, 9.0)*0.07);
+  return mix(raw, min(lit, vec3(1.0)), m.a);
+}
+void main(){
+  if(uMode == 2){
+    /* a line is ink on a raw piece and the pigment's own shadow on a
+       finished one, deeper the darker the pigment, so it always reads dark */
+    float l = dot(uMat.rgb, vec3(0.3,0.6,0.1));
+    vec3 pig = uMat.rgb*mix(0.10, 0.35, smoothstep(0.10, 0.35, l));
+    outColor = vec4(mix(mix(uPaper, uInk, 0.80), pig, uMat.a), 1.0);
+    return;
+  }
+  vec3 n = normalize(vN);
+  float kv = 0.0, sv = 0.0, sw = 0.0;
+  for(int i=0;i<` + NKEY + `;i++) kv += seen(i, vP, n);
+  kv /= float(` + NKEY + `);
+  for(int i=` + NKEY + `;i<` + NL + `;i++){
+    float w = max(dot(n, uDir[i]), 0.0);
+    if(w > 0.0){ sv += w*seen(i, vP, n); sw += w; }
+  }
+  float ao = sw > 0.05 ? sv/sw : 0.45;
+  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)))*43758.545);
+  if(uMode == 1){
+    vec3 g = mix(uPaper, uInk, 0.075 + 0.22*(1.0-ao) + 0.10*(1.0-kv));
+    outColor = vec4(g + (grain-0.5)/255.0, 1.0);
+    return;
+  }
+  float key  = clamp(dot(n, ` + 'vec3(' + KEYDIR.map(v => v.toFixed(4)).join(',') + ')' + `)*0.44 + 0.56, 0.0, 1.0);
+  key *= mix(0.62, 1.0, kv);
+  float fill = clamp(dot(n, LFILL)*0.40 + 0.60, 0.0, 1.0);
+  float sky  = clamp(n.z*0.5 + 0.5, 0.0, 1.0);
+  float f = key*0.54 + fill*0.26 + sky*0.16 + 0.03;
+  float oc = mix(0.42, 1.0, ao);
+  f *= oc;
+  f += pow(1.0 - clamp(dot(n, -uFwd), 0.0, 1.0), 3.5)*0.05;
+  f = clamp(0.10 + 0.90*f, 0.0, 1.0);
+  vec3 c = finish(vX.y > 1.5 ? vec4(0.0) : uMat, f, fill*oc);     // a dowel is never painted
+  if(vX.y > 0.5 && vX.y < 1.5) c *= 0.30;                        // the mouth of a hole
+  /* the plies, on any edge that was cut across them - the mark of a
+     sheet, the way the bead is the mark of a print */
+  if(vX.x >= 0.0){
+    float w = fwidth(vX.x)*uPly, s = vX.x*uPly;
+    float band = smoothstep(0.5-w, 0.5+w, abs(fract(s*0.5)*2.0 - 1.0));
+    c *= 1.0 - 0.17*(band)*(1.0 - smoothstep(0.35, 0.9, w));
+  }
+  outColor = vec4(clamp(c + (grain-0.5)/255.0, 0.0, 1.0), 1.0);
+}`;
+
+let glErr = '', ok = !!gl, G = {}, dirty = true;
+function program(fs){
+  const p = gl.createProgram();
+  for(const [t,s] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){
+    const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(p, sh);
+  }
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+function mesh(){
+  const vao = gl.createVertexArray(), buf = gl.createBuffer();
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  [[0,3,0],[1,3,12],[2,2,24]].forEach(([l,n,o]) => {
+    gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 32, o); });
+  return { vao, buf, n:0 };
+}
+function fillMesh(m, data){
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
+  m.n = data.length/8;
+}
+function initGL(){
+  if(!gl) throw new Error('WebGL 2 is not available');
+  G.main = program(FS); G.depth = program(FSD); G.u = {};
+  for(const n of ['uM','uMap','uL','uDir','uInk','uPaper','uFwd','uMat','uTexel','uPly','uMode'])
+    G.u[n] = gl.getUniformLocation(G.main, n);
+  G.dM = gl.getUniformLocation(G.depth, 'uM');
+  G.solid = mesh(); G.lines = mesh(); G.ground = mesh();
+  const q = 2000, v = (x,y) => [x,y,0, 0,0,1, -1,0];
+  fillMesh(G.ground, [...v(-q,-q),...v(q,-q),...v(q,q),...v(-q,-q),...v(q,q),...v(-q,q)]);
+  G.map = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, G.map);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT16, SMAP, SMAP, NL);
+  const P = (k,x) => gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, x);
+  P(gl.TEXTURE_MIN_FILTER, gl.LINEAR); P(gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  P(gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); P(gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  P(gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); P(gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+  G.fbo = gl.createFramebuffer();
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+}
+try { initGL(); } catch(e){
+  ok = false; console.error(e);
+  glErr = String(e.message || e); cvs.style.display = 'none';
+}
+
+/* ── a piece ────────────────────────────────────────────────────────
+   A box and its twelve edges. The holes and the dowels are only drawn
+   when the pieces are apart, because together there is nothing of them
+   to see. */
+function plate(p, tri, lin, open){
+  const w = p.swing, i0 = tri.length, j0 = lin.length;
+  piece(p, tri, lin, open);
+  if(w) for(const [a, i] of [[tri,i0],[lin,j0]]) for(let k=i;k<a.length;k+=8){
+    const q = swung(w, [a[k], a[k+1], 0]), x = a[k+3], y = a[k+4];
+    a[k] = q[0]; a[k+1] = q[1]; a[k+3] = w.c*x - w.s*y; a[k+4] = w.s*x + w.c*y;
+  }
+}
+function piece(p, tri, lin, open){
+  const cut = p.arc || p.bore;
+  const lo = p.lo.map((v,k) => v+p.off[k]), hi = p.hi.map((v,k) => v+p.off[k]), n = p.n;
+  const vert = (q, m, ply, kind) => tri.push(q[0],q[1],q[2], m[0],m[1],m[2], ply, kind);
+  if(cut) shaped(p, lo, hi, vert, tri, lin);
+  else for(let a=0;a<3;a++) for(const s of [0,1]){
+    const b = (a+1)%3, c = (a+2)%3, m = [0,0,0]; m[a] = s ? 1 : -1;
+    const at = (i,j) => { const q = [0,0,0]; q[a] = s ? hi[a] : lo[a]; q[b] = i ? hi[b] : lo[b]; q[c] = j ? hi[c] : lo[c]; return q; };
+    const ply = (i,j) => a === n ? -1 : b === n ? i : j;
+    for(const [i,j] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]) vert(at(i,j), m, ply(i,j), 0);
+  }
+  const line = (u,v) => { for(const q of [u,v]) lin.push(q[0],q[1],q[2], 0,0,1, -1,0); };
+  if(!cut) for(let a=0;a<3;a++) for(const i of [0,1]) for(const j of [0,1]){
+    const b = (a+1)%3, c = (a+2)%3, u = [0,0,0]; u[b] = i ? hi[b] : lo[b]; u[c] = j ? hi[c] : lo[c];
+    const v = u.slice(); u[a] = lo[a]; v[a] = hi[a]; line(u, v);
+  }
+  const N = 12, R = dowD()/2;
+  const ring = (h, along, rad, N = 12) => Array.from({length:N}, (_, i) => {
+    const q = h.p.map((v,k) => v+p.off[k]), w = i/N*2*Math.PI;
+    q[h.a] += along; q[(h.a+1)%3] += Math.cos(w)*rad; q[(h.a+2)%3] += Math.sin(w)*rad; return q; });
+  for(const h of open ? [...p.holes, ...p.bores] : p.bores){
+    const N = h.kind === 'CUP' ? 28 : 12, c = ring(h, h.s*0.012, (h.d || dowD())/2, N), m = [0,0,0]; m[h.a] = h.s;
+    for(let i=1;i<N-1;i++) for(const q of [c[0],c[i],c[i+1]]) vert(q, m, -1, 1);
+  }
+  if(!open) return;
+  /* the dowel stays in the end it was glued into and stands proud by
+     what goes in the face */
+  for(const h of p.ends){
+    const a = ring(h, 0, R), b = ring(h, -h.s*dowIn(), R), m = [0,0,0]; m[h.a] = -h.s;
+    for(let i=0;i<N;i++){
+      const j = (i+1)%N, w = (i+0.5)/N*2*Math.PI, d = [0,0,0];
+      d[(h.a+1)%3] = Math.cos(w); d[(h.a+2)%3] = Math.sin(w);
+      for(const q of [a[i],a[j],b[j],a[i],b[j],b[i]]) vert(q, d, -1, 2);
+      if(i && i < N-1) for(const q of [b[0],b[i],b[i+1]]) vert(q, m, -1, 2);
+      line(b[i], b[j]);
+    }
+  }
+}
+/* the same, for a front with a pull in it: one corner on a radius, or a hole clean through */
+function shaped(p, lo, hi, vert, tri, lin){
+  const n = p.n, b = (n+1)%3, c = (n+2)%3, rim = [], ring = [];
+  const pt = (q, z) => { const v = [0,0,0]; v[b] = q[0]; v[c] = q[1]; v[n] = z; return v; };
+  const nor = (x, y) => { const v = [0,0,0]; v[b] = x; v[c] = y; return v; };
+  for(const [i,j,q0] of [[0,0,2],[1,0,3],[1,1,0],[0,1,1]]){
+    const x = i ? hi[b] : lo[b], y = j ? hi[c] : lo[c];
+    if(p.arc && p.arc[b] === i && p.arc[c] === j){
+      const R = p.arc[3], cx = x + (i ? -R : R), cy = y + (j ? -R : R);
+      for(let k=0;k<=12;k++){ const w = (q0 + k/12)*Math.PI/2; rim.push([cx+R*Math.cos(w), cy+R*Math.sin(w), k < 12 ? [cx,cy] : 0, true]); }
+    } else rim.push([x, y, 0, false]);
+  }
+  const wall = (u, v, nu, nv) => {
+    const A = pt(u,lo[n]), B = pt(v,lo[n]), C = pt(v,hi[n]), D = pt(u,hi[n]);
+    for(const [q,m,f] of [[A,nu,0],[B,nv,0],[C,nv,1],[A,nu,0],[C,nv,1],[D,nu,1]]) vert(q, m, f, 0);
+  };
+  const line = (u, v) => { for(const q of [u,v]) lin.push(q[0],q[1],q[2], 0,0,1, -1,0); };
+  const loop = (r) => r.forEach((u,i) => { const v = r[(i+1)%r.length]; for(const z of [lo[n],hi[n]]) line(pt(u,z), pt(v,z)); });
+  rim.forEach((u, i) => {
+    const v = rim[(i+1)%rim.length], L = Math.hypot(v[0]-u[0], v[1]-u[1]) || 1;
+    const f = nor((v[1]-u[1])/L, (u[0]-v[0])/L), o = u[2];
+    const at = q => { const l = Math.hypot(q[0]-o[0], q[1]-o[1]); return nor((q[0]-o[0])/l, (q[1]-o[1])/l); };
+    wall(u, v, o ? at(u) : f, o ? at(v) : f);
+    if(!u[3]) line(pt(u,lo[n]), pt(u,hi[n]));
+  });
+  loop(rim);
+  const faces = (q3) => { for(const [z,s] of [[lo[n],-1],[hi[n],1]]){ const m = [0,0,0]; m[n] = s; for(const q of q3) vert(pt(q,z), m, -1, 0); } };
+  if(!p.bore){ for(let i=1;i<rim.length-1;i++) faces([rim[0], rim[i], rim[i+1]]); return; }
+  /* rays from the middle of the hole out to the edge, one through each corner */
+  const cx = p.bore[b]+p.off[b], cy = p.bore[c]+p.off[c], R = BORE/2, out = [];
+  const ang = rim.map(q => Math.atan2(q[1]-cy, q[0]-cx));
+  for(let k=0;k<40;k++) ang.push(-Math.PI + (k+0.5)/40*2*Math.PI);
+  for(const w of ang.sort((x,y) => x-y)){
+    const x = Math.cos(w), y = Math.sin(w);
+    const t = Math.min(x > 1e-9 ? (hi[b]-cx)/x : x < -1e-9 ? (lo[b]-cx)/x : 1e9, y > 1e-9 ? (hi[c]-cy)/y : y < -1e-9 ? (lo[c]-cy)/y : 1e9);
+    ring.push([cx+R*x, cy+R*y, x, y]); out.push([cx+t*x, cy+t*y]);
+  }
+  ring.forEach((u, i) => {
+    const j = (i+1)%ring.length, v = ring[j];
+    faces([u, out[i], out[j]]); faces([u, out[j], v]);
+    wall(u, v, nor(-u[2],-u[3]), nor(-v[2],-v[3]));
+  });
+  loop(ring);
+}
+/* everything the drawing stands in, drawers out and pieces apart */
+function bounds(){
+  const lo = [1e9,1e9,0], hi = [-1e9,-1e9,-1e9];
+  for(const p of parts){
+    let ends = [p.lo, p.hi].map(q => q.map((v,k) => v+p.off[k]));
+    if(p.swing){ const [a, b] = ends; ends = [a, b, [a[0],b[1],a[2]], [b[0],a[1],b[2]]].map(q => swung(p.swing, q)); }
+    for(const q of ends) for(let k=0;k<3;k++){ lo[k] = Math.min(lo[k], q[k]); hi[k] = Math.max(hi[k], q[k]); }
+  }
+  return { lo, hi };
+}
+let stale = true;                        // the mesh is behind the pieces
+function remake(){ build(); divideWide(); job = null; stale = true; dirty = true; }
+function repose(){ offsets(); stale = true; dirty = true; }
+function upload(){
+  stale = false;
+  const tri = [], lin = [];
+  for(const p of parts) plate(p, tri, lin, S.apart > 0.01);
+  fillMesh(G.solid, tri); fillMesh(G.lines, lin);
+  const { lo, hi } = bounds();
+  const c = lo.map((v,k) => (v+hi[k])/2), R = Math.hypot(...lo.map((v,k) => hi[k]-v))/2*1.02 + 0.5;
+  const L = new Float32Array(NL*12);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, G.fbo);
+  gl.viewport(0,0,SMAP,SMAP);
+  gl.useProgram(G.depth); gl.bindVertexArray(G.solid.vao);
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  LIGHTS.forEach((d, i) => {
+    const r = unit(cross(Math.abs(d[2]) > 0.95 ? [0,1,0] : [0,0,1], d)), u = cross(d, r);
+    [r, u, d.map(v => -v)].forEach((ax, k) => {
+      L.set([ax[0]/R, ax[1]/R, ax[2]/R, -(ax[0]*c[0]+ax[1]*c[1]+ax[2]*c[2])/R], i*12+k*4); });
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, G.map, 0, i);
+    gl.drawBuffers([gl.NONE]);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.uniform4fv(G.dM, L.subarray(i*12, i*12+12));
+    gl.drawArrays(gl.TRIANGLES, 0, G.solid.n);
+  });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  G.L = L; G.texel = 2*R/SMAP;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   5 · CAMERA
+   ══════════════════════════════════════════════════════════════════ */
+function basisOf(az, el){
+  const ce = Math.cos(el), se = Math.sin(el);
+  const eye = [ce*Math.sin(az), -ce*Math.cos(az), se];
+  const fwd = [-eye[0], -eye[1], -eye[2]];
+  let rx = fwd[1], ry = -fwd[0], rz = 0;
+  const L = Math.hypot(rx,ry,rz) || 1; rx/=L; ry/=L; rz/=L;
+  const ux = ry*fwd[2] - rz*fwd[1], uy = rz*fwd[0] - rx*fwd[2], uz = rx*fwd[1] - ry*fwd[0];
+  return { right:[rx,ry,rz], up:[ux,uy,uz], fwd, eye };
+}
+const basis = () => basisOf(A.az, A.el);
+const viewEl = document.getElementById('view');
+const ovEl = document.getElementById('ov');
+let vw = 0, vh = 0, fitted = false;
+let coarse = false;       // fewer pixels while moving, only where the machine cannot keep up
+function resize(){
+  const r = viewEl.getBoundingClientRect();
+  const dpr = Math.min(devicePixelRatio || 1, 1.75)*(coarse ? 0.6 : 1);
+  vw = r.width; vh = r.height;
+  const w = Math.max(1, Math.round(r.width*dpr)), h = Math.max(1, Math.round(r.height*dpr));
+  if(cvs.width !== w || cvs.height !== h){ cvs.width = w; cvs.height = h; }
+  ovEl.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
+  /* The first fit has to wait for the viewport to have a size. Opened
+     into a pane that is still laying itself out - or a narrow one on a
+     phone - the figures are there but the paper is not, and the object
+     is framed against nothing. Frame it again the moment there is
+     something to frame it in. */
+  if(!fitted && vw > 1 && vh > 1){
+    fitted = true;
+    fitView();
+    A.scale = S.scale; A.tx = S.tx; A.ty = S.ty; A.tz = S.tz;
+  }
+}
+function themeColors(){
+  const cs = getComputedStyle(document.documentElement);
+  const toRGB = v => { v = v.trim();
+    return v.startsWith('#') ? [parseInt(v.slice(1,3),16)/255, parseInt(v.slice(3,5),16)/255, parseInt(v.slice(5,7),16)/255] : [0,0,0]; };
+  /* The page's ink is whatever a mark is made in, which goes pale the
+     moment a finish floods the plate. The render's ink is the far end
+     of the light and has to stay the dark one, or the shadow under the
+     part comes out brighter than the floor. When a finish is on, tint.js
+     hands us a second pair for exactly that. */
+  const pick = (a, b) => { const v = cs.getPropertyValue(a).trim(); return v || cs.getPropertyValue(b); };
+  return { ink: toRGB(pick('--render-ink', '--ink')), paper: toRGB(pick('--render-paper', '--paper')) };
+}
+let drawn = '';
+function draw(){
+  if(!ok) return;
+  const b = basis(), c = themeColors();
+  const key = [cvs.width, cvs.height, A.az, A.el, A.scale, A.tx, A.ty, A.tz, S.col, c.paper, c.ink].join();
+  if(!dirty && !stale && key === drawn) return;
+  drawn = key; dirty = false;
+  if(stale) upload();
+  gl.viewport(0,0,cvs.width,cvs.height);
+  const bg = c.paper.map((v,k) => v + (c.ink[k]-v)*0.075);
+  gl.clearColor(bg[0],bg[1],bg[2],1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(G.main);
+  const sy = 2/A.scale, sx = sy*cvs.height/cvs.width, sz = 1/2600, T = [A.tx,A.ty,A.tz];
+  const rowOf = (ax, s) => [ax[0]*s, ax[1]*s, ax[2]*s, -(ax[0]*T[0]+ax[1]*T[1]+ax[2]*T[2])*s];
+  const u = G.u;
+  gl.uniform4fv(u.uM, [...rowOf(b.right,sx), ...rowOf(b.up,sy), ...rowOf(b.fwd,sz)]);
+  gl.uniform4fv(u.uL, G.L); gl.uniform3fv(u.uDir, LIGHTS.flat());
+  gl.uniform1i(u.uMap, 0); gl.uniform1f(u.uTexel, G.texel);
+  gl.uniform1f(u.uPly, Math.max(5, Math.round(S.t/0.058/2)*2+1));
+  gl.uniform3fv(u.uInk, c.ink); gl.uniform3fv(u.uPaper, c.paper); gl.uniform3fv(u.uFwd, b.fwd);
+  gl.uniform4fv(u.uMat, finMat(S.col));
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.2, 4);
+  if(b.fwd[2] < -0.01){
+    gl.uniform1i(u.uMode, 1); gl.bindVertexArray(G.ground.vao); gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+  gl.uniform1i(u.uMode, 0); gl.bindVertexArray(G.solid.vao); gl.drawArrays(gl.TRIANGLES, 0, G.solid.n);
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  gl.uniform1i(u.uMode, 2); gl.bindVertexArray(G.lines.vao); gl.drawArrays(gl.LINES, 0, G.lines.n);
+}
+/* the paper, for a point in the object */
+function project(p){
+  const b = basis(), q = [p[0]-A.tx, p[1]-A.ty, p[2]-A.tz], k = vh/A.scale;
+  const dot = a => a[0]*q[0]+a[1]*q[1]+a[2]*q[2];
+  return [vw/2 + dot(b.right)*k, vh/2 - dot(b.up)*k];
+}
+function rayFor(sx, sy){
+  const b = basis(), ux = (sx - vw/2)/vh*A.scale, uy = -(sy - vh/2)/vh*A.scale;
+  const T = [A.tx,A.ty,A.tz];
+  return { o:T.map((t,k) => t + b.right[k]*ux + b.up[k]*uy - b.fwd[k]*2000), d:b.fwd };
+}
+function cast(sx, sy){
+  const ray = rayFor(sx, sy); let best = null;
+  for(const p of parts){
+    let r = ray; const w = p.swing;
+    if(w){                                 // an open door is met in its own frame
+      const back = { ...w, s:-w.s };
+      r = { o:swung(back, ray.o), d:swung({ ...back, x:0, y:0 }, ray.d) };
+    }
+    let t0 = -1e9, t1 = 1e9, ax = 0;
+    for(let k=0;k<3;k++){
+      const lo = p.lo[k]+p.off[k], hi = p.hi[k]+p.off[k];
+      if(Math.abs(r.d[k]) < 1e-9){ if(r.o[k] < lo || r.o[k] > hi){ t0 = 1; t1 = 0; break; } continue; }
+      let a = (lo-r.o[k])/r.d[k], b = (hi-r.o[k])/r.d[k]; if(a > b) [a,b] = [b,a];
+      if(a > t0){ t0 = a; ax = k; } t1 = Math.min(t1, b);
+    }
+    if(t0 <= t1 && (!best || t0 < best.t - 1e-6)) best = { p, t:t0, ax, s:r.d[ax] > 0 ? -1 : 1 };
+  }
+  const r = ray;
+  /* an open chamber is taken hold of by its mouth */
+  if(S.apart < 0.01 && r.d[1] > 1e-6){
+    const t = (-S.D/2 - r.o[1])/r.d[1];
+    if(!best || t < best.t - 1e-6){
+      const x = r.o[0]+r.d[0]*t, z = r.o[2]+r.d[2]*t;
+      const c = cells.find(q => !fronted(q.n) && x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
+      if(c) return { cell:c.n, t };
+    }
+  }
+  return best;
+}
+function pxPer(axis){
+  const b = basis(), k = vh/A.scale, dot = a => a[0]*axis[0]+a[1]*axis[1]+a[2]*axis[2];
+  const x = dot(b.right)*k, y = -dot(b.up)*k;
+  return { x, y, n:x*x+y*y };
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   6 · VIEW
+   ══════════════════════════════════════════════════════════════════ */
+let userFramed = false, framed = null;   // framed: what the view was last set to hold
+/* where the object is and how much paper it wants, from an angle. It is
+   turned about its own middle, or a big one swings out of the view. */
+function fitOf({ lo, hi }, az, el){
+  const b = basisOf(az, el), h = lo.map((v,k) => (hi[k]-v)/2);
+  const half = ax => Math.abs(ax[0])*h[0] + Math.abs(ax[1])*h[1] + Math.abs(ax[2])*h[2];
+  const aspect = Math.max(0.4, vw/Math.max(vh,1));
+  return { c:lo.map((v,k) => (v+hi[k])/2), scale:Math.max(2*half(b.up), 2*half(b.right)/aspect)*1.3 + 2 };
+}
+function fitView(){
+  userFramed = false; framed = bounds();
+  const F = fitOf(framed, S.az, S.el);
+  [S.tx, S.ty, S.tz] = F.c; S.scale = F.scale;
+}
+/* the object changed size. A view we chose is chosen again; one the
+   person zoomed or moved keeps its place on the object, in proportion. */
+function reframe(){
+  const now = bounds(), was = framed;
+  if(was && now.lo.concat(now.hi).every((v,k) => Math.abs(v - was.lo.concat(was.hi)[k]) < 1e-6)) return;
+  if(!userFramed || !was){ fitView(); return; }
+  const a = fitOf(was, S.az, S.el), b = fitOf(now, S.az, S.el), k = b.scale/a.scale;
+  ['tx','ty','tz'].forEach((t,n) => { S[t] = b.c[n] + (S[t]-a.c[n])*k; });
+  S.scale *= k; framed = now;
+}
+/* nearer or further, holding still whatever is under (sx, sy) */
+function zoomAt(k, sx, sy){
+  const F = fitOf(bounds(), S.az, S.el), was = S.scale;
+  S.scale = clamp(was*k, F.scale*0.05, F.scale*5);
+  const d = was - S.scale, b = basisOf(S.az, S.el), u = (sx-vw/2)/vh*d, v = -(sy-vh/2)/vh*d;
+  S.tx += b.right[0]*u + b.up[0]*v; S.ty += b.right[1]*u + b.up[1]*v; S.tz += b.right[2]*u + b.up[2]*v;
+  userFramed = true;
+}
+/* the view is being moved by hand: how closely the picture follows, in
+   seconds behind, until the hand has been off it a moment */
+let handAt = -1e9, handTau = 0;
+function hands(tau){ handAt = performance.now(); handTau = tau; }
+/* slid across the paper, in pixels */
+function slide(dx, dy){
+  const b = basisOf(S.az, S.el), k = S.scale/Math.max(vh,1);
+  S.tx += (-b.right[0]*dx + b.up[0]*dy)*k; S.ty += (-b.right[1]*dx + b.up[1]*dy)*k; S.tz += (-b.right[2]*dx + b.up[2]*dy)*k;
+  userFramed = true;
+}
+function turnTo(az, el){
+  let want = az;
+  while(want - S.az >  Math.PI) want -= 2*Math.PI;
+  while(want - S.az < -Math.PI) want += 2*Math.PI;
+  S.az = want; S.el = el;
+  fitView(); sync();
+}
+function goFace(f){ S.face = f; S.plan = false; turnTo(FACES[f].az*RAD, 0); }
+function goPlan(){ S.face = null; S.plan = true; turnTo(S.az, 89*RAD); }
+function atIso(){
+  let d = S.az - 45*RAD;
+  d -= Math.round(d/(2*Math.PI))*2*Math.PI;
+  return Math.abs(d) < 0.02 && Math.abs(S.el - 35.264*RAD) < 0.02;
+}
+function goIso(){ S.face = null; S.plan = false; turnTo(45*RAD, 35.264*RAD); }
+
+/* ══════════════════════════════════════════════════════════════════
+   7 · HISTORY
+   ══════════════════════════════════════════════════════════════════ */
+let hist = [], hi = -1;
+const KEEP = ['W','D','H','foot','t','sheet','back','pull','col'];
+const pack = n => n.kids ? { id:n.id, dir:n.dir, w:n.w, kids:n.kids.map(pack) } : { id:n.id, dr:n.dr, as:n.as };
+const stateNow = () => JSON.stringify([KEEP.map(k => S[k]), pack(S.tree)]);
+function snap(){
+  const cut = settleWide(), s = stateNow();
+  if(cut) say(WIDEST);
+  if(hi >= 0 && hist[hi] === s) return cut;
+  hist = hist.slice(0, hi+1); hist.push(s);
+  if(hist.length > 80) hist.shift();
+  hi = hist.length-1;
+  return cut;
+}
+function restore(i){
+  if(i < 0 || i >= hist.length) return;
+  const [v, tree] = JSON.parse(hist[i]), was = S.col;
+  KEEP.forEach((k,j) => { S[k] = v[j]; });
+  S.tree = tree;
+  if(S.sel && !sel()) S.sel = leaves()[0].id;
+  if(was !== S.col && window.Finish) window.Finish.set(S.col);
+  hi = i; remake(); reframe(); sync();
+}
+const undo = () => { if(hi > 0){ restore(hi-1); say('Undo'); } };
+const redo = () => { if(hi < hist.length-1){ restore(hi+1); say('Redo'); } };
+
+/* ══════════════════════════════════════════════════════════════════
+   8 · THE CABINET IS THE HANDLE
+   An upright pulls the width, the top the height, the bottom deck the
+   legs; a panel inside slides between its neighbours; a drawer opens.
+   A press that does not travel picks the chamber, or squares the view
+   up to whatever was pressed.
+   ══════════════════════════════════════════════════════════════════ */
+let shutting = null;                     // the drawers on their way in, by chamber
+let drag = null, dragging = false, spaceDown = false, tap = { id:0, t:0 };
+const headOn = ax => { const b = basis(); return Math.abs(b.fwd[ax]) >= 0.9; };
+function grabAt(sx, sy){
+  let h = cast(sx, sy);
+  if(!h) return null;
+  /* a panel seen edge on is a thin thing to hit, so it is given a few
+     pixels either side */
+  if(h.cell || h.p.leaf) for(const [x,y] of [[-4,0],[4,0],[0,-4],[0,4]]){
+    const k = cast(sx+x, sy+y);
+    if(k && k.p && k.p.role === 'div' && k.ax === 1){ h = k; break; }
+  }
+  if(h.cell) return { leaf:h.cell.id };
+  const p = h.p, faceKey = h.ax === 0 ? (h.s > 0 ? 'R' : 'L') : h.ax === 1 ? (h.s > 0 ? 'B' : 'F') : null;
+  const g = { faceKey, leaf:p.leaf, part:p };
+  const pull = (kind, ax, s, x) => headOn(ax) ? g
+    : Object.assign(g, { pull:true, kind, axis:[0,1,2].map(k => k === ax ? s : 0) }, x);
+  if(p.role === 'div') g.edge = { node:p.node, i:p.i };
+  if(S.apart > 0.01) return g;
+  if(p.leaf) return p.role === 'back' ? g : pull('open', 1, -1);
+  if(p.role === 'div') return pull('panel', p.n, 1, { node:p.node, i:p.i });
+  if(h.ax === 1 && !headOn(1)) return pull('dim', 1, h.s, { key:'D', gain:2 });
+  if(p.role === 'top')    return pull('dim', 2, 1, { key:'H', gain:1 });
+  if(p.role === 'bottom') return pull('dim', 2, 1, { key:'foot', gain:1 });
+  if(p.role === 'side')   return pull('dim', 0, p.lo[0] < 0 ? -1 : 1, { key:'W', gain:2 });
+  return g;
+}
+/* Safari has its own word for a pinch on a trackpad */
+let gest = 1;
+viewEl.addEventListener('gesturestart', e => { e.preventDefault(); gest = 1; });
+viewEl.addEventListener('gesturechange', e => {
+  e.preventDefault();
+  if(touches.size || !(e.scale > 0)) return;            // on a phone the fingers are followed below
+  const r = viewEl.getBoundingClientRect();
+  zoomAt(Math.pow(gest/e.scale, 1.4), e.clientX - r.left, e.clientY - r.top); gest = e.scale; hands(0);
+});
+viewEl.addEventListener('gestureend', e => e.preventDefault());
+/* two fingers: apart to come nearer, together to go back, and the pair
+   of them moved to slide the paper */
+const touches = new Map(); let pinch = null;
+const spread = () => {
+  const [a, b] = [...touches.values()], r = viewEl.getBoundingClientRect();
+  return { d:Math.max(8, Math.hypot(a.x-b.x, a.y-b.y)), x:(a.x+b.x)/2 - r.left, y:(a.y+b.y)/2 - r.top };
+};
+viewEl.addEventListener('pointerdown', e => {
+  if(e.pointerType === 'touch'){
+    touches.set(e.pointerId, { x:e.clientX, y:e.clientY });
+    if(touches.size === 2){
+      if(drag && (drag.kind === 'dim' || drag.kind === 'panel') && drag.moved > 3) snap();
+      drag = null; dragging = false; pinch = spread(); viewEl.setPointerCapture(e.pointerId); return;
+    }
+    if(touches.size > 2) return;
+  }
+  if(e.button === 1 || spaceDown){
+    drag = { kind:'pan', sx:e.clientX, sy:e.clientY };
+    dragging = true; viewEl.setPointerCapture(e.pointerId); return;
+  }
+  if(e.button !== 0) return;
+  const r = viewEl.getBoundingClientRect();
+  const g = grabAt(e.clientX - r.left, e.clientY - r.top);
+  viewEl.setPointerCapture(e.pointerId);
+  drag = { kind:'orbit', sx:e.clientX, sy:e.clientY, az:S.az, el:S.el, moved:0, g };
+  if(g && g.pull){
+    if(g.kind === 'open' && shutting) shutting.delete(g.leaf);   // caught on its way
+    drag.kind = g.kind; drag.pp = pxPer(g.axis);
+    if(g.kind === 'dim') drag.v0 = S[g.key];
+    if(g.kind === 'open') drag.v0 = find(g.leaf).n.o || 0;
+    if(g.kind === 'panel') drag.v0 = find(g.node).n.size[g.i];
+  }
+  dragging = true;
+});
+const lift = e => { if(touches.delete(e.pointerId) && touches.size < 2) pinch = null; };
+addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+addEventListener('pointermove', e => {
+  if(touches.has(e.pointerId)) touches.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  if(pinch && touches.size === 2){
+    const p = spread();
+    slide(p.x-pinch.x, p.y-pinch.y); zoomAt(pinch.d/p.d, p.x, p.y); hands(0);
+    pinch = p; return;
+  }
+  if(!drag) return;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  if(drag.kind === 'pan'){
+    slide(dx - (drag.px||0), dy - (drag.py||0)); drag.px = dx; drag.py = dy; hands(0);
+    return;
+  }
+  drag.moved = Math.max(drag.moved, Math.hypot(dx,dy));
+  if(drag.moved <= 3) return;
+  if(drag.kind === 'orbit'){
+    if(S.face || S.plan){ S.face = null; S.plan = false; sync(); }
+    S.az = drag.az + dx*0.008;
+    S.el = clamp(drag.el + dy*0.006, -8*RAD, 88*RAD);
+    /* step back if turning it would run it off the paper */
+    if(!userFramed) S.scale = Math.max(S.scale, fitOf(bounds(), S.az, S.el).scale*0.86);
+    return;
+  }
+  const pp = drag.pp, w = pp.n > 1e-9 ? (dx*pp.x + dy*pp.y)/pp.n : 0, g = drag.g;
+  if(g.kind === 'open'){
+    { const n = find(g.leaf).n; n.o = clamp(drag.v0 + w/(isDoor(n) ? n.cw : runOf()), 0, 1); }
+    repose(); return;
+  }
+  if(g.kind === 'dim') setDim(g.key, drag.v0 + w*g.gain);
+  else movePanel(find(g.node).n, g.i, drag.v0 + w);
+  remake(); sync();
+});
+function drop(){
+  if(!drag){ dragging = false; return; }
+  const d = drag; drag = null; dragging = false;
+  if(d.kind !== 'pan'){
+    if(d.moved <= 3){
+      const g = d.g;
+      if(g && g.leaf){
+        const now = performance.now();
+        S.sel = g.leaf;
+        if(tap.id === g.leaf && now - tap.t < 380){ tap.id = 0; setDrawer(!fronted(find(g.leaf).n)); }
+        else tap = { id:g.leaf, t:now };
+      }
+      else if(g && g.edge){ S.sel = 0; S.edge = g.edge; }
+      else if(g){ if(g.faceKey) goFace(g.faceKey); else goPlan(); }
+      else { S.sel = 0; S.edge = null; shutting = new Set(leaves().map(n => n.id)); }   // off the object: let go, and shut the drawers
+    }
+    else if(d.kind === 'dim' || d.kind === 'panel'){ snap(); reframe(); sync(); }
+  }
+  setCursor(); sync();
+}
+addEventListener('pointerup', drop);
+addEventListener('pointercancel', () => { drag = null; dragging = false; setCursor(); sync(); });
+let hoverAt = 0;
+viewEl.addEventListener('pointermove', e => {
+  if(drag || spaceDown) return;
+  const now = performance.now();
+  if(now - hoverAt < 55) return;
+  hoverAt = now;
+  const r = viewEl.getBoundingClientRect(), g = grabAt(e.clientX - r.left, e.clientY - r.top);
+  viewEl.style.cursor = !g ? 'grab' : g.pull ? pullCursor(g.axis) : 'pointer';
+});
+viewEl.addEventListener('pointerleave', () => { if(!drag) setCursor(); });
+viewEl.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = viewEl.getBoundingClientRect();
+  /* A mouse may count in lines. A trackpad sends a stream of small steps
+     and wants to be followed exactly; a wheel sends one large one, which
+     is held back and smoothed. A pinch arrives as a wheel with ctrl held. */
+  const d = e.deltaY*(e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1), big = Math.abs(d) >= 80;
+  zoomAt(Math.exp(e.ctrlKey ? clamp(d*0.016, -0.3, 0.3) : 0.005*d/(1 + Math.abs(d)/80)), e.clientX - r.left, e.clientY - r.top);
+  big ? hands(0.03) : hands(0);
+}, { passive:false });
+/* the chamber in hand, marked at its mouth */
+ovEl.innerHTML = '<g visibility="hidden"><polygon class="halo"/><polygon class="mark"/></g>';
+const markEl = ovEl.firstChild;
+let marked = '';
+function overlay(){
+  let q = null;
+  const c = cells.find(k => k.n.id === S.sel), e = edge(), way = basis().fwd[1];
+  if(S.apart > 0.01 || Math.abs(way) < 0.02) q = null;
+  else if(c && way > 0) q = [c.x0, c.x1, c.z0, c.z1, -S.D/2 - (c.n.dr ? pullOf(c.n) : 0)];
+  else if(e){                              // a panel, by whichever end of it faces us
+    const p = parts.find(k => k.role === 'div' && k.node === e.n.id && k.i === e.i);
+    q = [p.lo[0], p.hi[0], p.lo[2], p.hi[2], way > 0 ? -S.D/2 : S.D/2];
+  }
+  const turn = c && swingOf(c.n, c.n.left ? c.x0 + REVEAL : c.x1 - REVEAL, -S.D/2);
+  const pts = q ? [[q[0],q[2]],[q[1],q[2]],[q[1],q[3]],[q[0],q[3]]]
+    .map(a => project(turn ? swung(turn, [a[0],q[4],a[1]]) : [a[0],q[4],a[1]]).map(v => v.toFixed(1)).join(',')).join(' ') : '';
+  markEl.classList.toggle('edge', !c);
+  if(pts === marked) return;
+  marked = pts;
+  /* moved, never redrawn, so the pulse keeps its beat while it turns */
+  markEl.setAttribute('visibility', pts ? 'visible' : 'hidden');
+  if(pts) for(const p of markEl.children) p.setAttribute('points', pts);
+}
+/* The pointer should say which way a face will travel, not just that
+   it travels. One glyph - a bar for the face with the axis drawn
+   through it - turned to lie along the way that face actually moves on
+   the paper, which depends on where the object is turned to. Carries a
+   white backing so it reads on the plate and on the shadow alike. */
+const curves = new Map();
+function pullCursor(axis){
+  const pp = pxPer(axis);
+  if(pp.n < 1e-9) return 'pointer';
+  let a = Math.atan2(pp.y, pp.x)*180/Math.PI;
+  a = ((a % 180) + 180) % 180;                 // the glyph reads the same both ways
+  const key = Math.round(a/5)*5;
+  let c = curves.get(key);
+  if(!c){
+    const g = '<path d="M16 5v22"/>' +
+              '<path d="M10 16H3.4M6.4 12.8 3.2 16l3.2 3.2"/>' +
+              '<path d="M22 16h6.6M25.6 12.8 28.8 16l-3.2 3.2"/>';
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">' +
+      '<g transform="rotate(' + key + ' 16 16)" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+      '<g stroke="#fff" stroke-width="3.6" opacity=".9">' + g + '</g>' +
+      '<g stroke="#000" stroke-width="1.5">' + g + '</g></g></svg>';
+    c = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") 16 16, move';
+    curves.set(key, c);
+  }
+  return c;
+}
+function setCursor(){ viewEl.style.cursor = 'grab'; }
+
+
+/* ══════════════════════════════════════════════════════════════════
+   9 · RULERS, in inches
+   ══════════════════════════════════════════════════════════════════ */
+const LADDER = [1,2,3,6,12,24,48,96,192];
+function rulers(){
+  const rh = document.getElementById('rulerH'), rv = document.getElementById('rulerV');
+  const b = basis();
+  const wpp = A.scale/Math.max(vh,1);
+  let step = LADDER[LADDER.length-1];
+  for(const s of LADDER) if(s/wpp >= 56){ step = s; break; }
+  const ppu = 1/wpp;
+  const o0 = A.tx*b.right[0] + A.ty*b.right[1] + A.tz*b.right[2];
+  const o1 = A.tx*b.up[0]    + A.ty*b.up[1]    + A.tz*b.up[2];
+  let h = '', k0 = Math.floor((o0 - vw/2*wpp)/step), k1 = Math.ceil((o0 + vw/2*wpp)/step);
+  for(let k=k0;k<=k1;k++){
+    const x = vw/2 + (k*step - o0)*ppu;
+    if(x < -40 || x > vw + 40) continue;
+    h += '<line x1="'+x.toFixed(1)+'" y1="11" x2="'+x.toFixed(1)+'" y2="18" stroke="rgba(0,0,0,.34)" stroke-width="1"/>';
+    h += '<text x="'+(x+2.5).toFixed(1)+'" y="9" font-size="8.5" font-family="var(--font)" fill="rgba(0,0,0,.34)">'+(k*step)+'</text>';
+  }
+  rh.innerHTML = h;
+  let v = '', m0 = Math.floor((o1 - vh/2*wpp)/step), m1 = Math.ceil((o1 + vh/2*wpp)/step);
+  for(let k=m0;k<=m1;k++){
+    const y = vh/2 - (k*step - o1)*ppu;
+    if(y < -40 || y > vh + 40) continue;
+    v += '<line x1="11" y1="'+y.toFixed(1)+'" x2="18" y2="'+y.toFixed(1)+'" stroke="rgba(0,0,0,.34)" stroke-width="1"/>';
+    v += '<text x="9" y="'+(y-2.5).toFixed(1)+'" font-size="8.5" font-family="var(--font)" fill="rgba(0,0,0,.34)" text-anchor="end" transform="rotate(-90 9 '+(y-2.5).toFixed(1)+')">'+(k*step)+'</text>';
+  }
+  rv.innerHTML = v;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════
+   10 · OUT
+   ══════════════════════════════════════════════════════════════════ */
+function download(name, blob){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+/* ── The sheet's palette ────────────────────────────────────────────
+   The page goes a muted wash of the chosen pigment; the sheet goes the
+   other way and floods the whole thing with the room that pigment is
+   sitting in - a deep, nearly black version of the same hue, so the
+   part is the only thing on the page at full strength. Raw gets the
+   same sheet in grey, because a drawing with no finish on it still
+   needs a ground to sit on. */
+function sheetPal(hex){
+  if(!hex) return {
+    bg:'#121214', pool:'#1c1c20', part:'#d8d8dc', top:'#ececf0', side:'#b4b4bb',
+    end:'#90909a', line:'#f4f4f6', dim:'#a2a2ab', text:'#f4f4f6', faint:'#6a6a74',
+    name:'Raw' };
+  const r = parseInt(hex.slice(1,3),16)/255,
+        g = parseInt(hex.slice(3,5),16)/255,
+        b = parseInt(hex.slice(5,7),16)/255;
+  const sm = (x, a, b) => { const t = Math.max(0, Math.min(1, (x-a)/(b-a))); return t*t*(3-2*t); };
+  /* the pigment's apparent lightness, not its hsl one - a saturated
+     blue at 31% reads nearly black and has to be treated as such */
+  const okL = (R, G, B) => {
+    const f = u => u <= 0.04045 ? u/12.92 : Math.pow((u+0.055)/1.055, 2.4);
+    R = f(R); G = f(G); B = f(B);
+    return 0.2104542553*Math.cbrt(0.4122214708*R + 0.5363325363*G + 0.0514459929*B)
+         + 0.7936177850*Math.cbrt(0.2119034982*R + 0.6806995451*G + 0.1073969566*B)
+         - 0.0040720468*Math.cbrt(0.0883024619*R + 0.2817188376*G + 0.6299787005*B);
+  };
+  const mx = Math.max(r,g,b), mn = Math.min(r,g,b), l = (mx+mn)/2, d = mx - mn;
+  let h = 0, sa = 0;
+  if(d > 1e-6){
+    sa = d/(1 - Math.abs(2*l - 1));
+    h = mx === r ? ((g-b)/d + (g < b ? 6 : 0)) : mx === g ? (b-r)/d + 2 : (r-g)/d + 4;
+    h *= 60;
+  }
+  const S0 = sa*100;                       // the pigment's own saturation
+  const SC = Math.min(S0, 72);             // and a cooled one, for the chrome
+  const hsl = (sv, lv) => 'hsl(' + h.toFixed(1) + ',' + Math.max(sv,0).toFixed(1) +
+                          '%,' + Math.min(Math.max(lv,0),100).toFixed(1) + '%)';
+  /* The sheet is not the plate. It is a printed document, so its
+     ground is worked out on its own: opposite the part in value, which
+     for a dark pigment means a pale sheet. The render pasted onto it
+     carries the plate's own sweep and so comes out darker than the
+     paper around it, the way a photograph on a spec sheet does. */
+  const hsl2rgb = (sv, lv) => {
+    const S = Math.max(sv,0)/100, L = Math.min(Math.max(lv,0),100)/100;
+    const C = (1 - Math.abs(2*L - 1))*S, hh = ((h % 360) + 360) % 360;
+    const X = C*(1 - Math.abs((hh/60) % 2 - 1)), M = L - C/2;
+    const t = hh < 60 ? [C,X,0] : hh < 120 ? [X,C,0] : hh < 180 ? [0,C,X]
+            : hh < 240 ? [0,X,C] : hh < 300 ? [X,0,C] : [C,0,X];
+    return [t[0]+M, t[1]+M, t[2]+M];
+  };
+  const okLhsl = (sv, lv) => okL(...hsl2rgb(sv, lv));
+  const fL    = okL(Math.min(1, r*0.732), Math.min(1, g*0.732), Math.min(1, b*0.732));
+  const light = fL < 0.56;
+  const tgt   = light ? Math.min(Math.max(fL + 0.30, 0.80), 0.88)
+                      : Math.min(Math.max(fL - 0.40, 0.28), 0.42);
+  const RS = SC*0.14;
+  let lo = 0, hi = 100;
+  for(let i=0;i<22;i++){ const mid=(lo+hi)/2; if(okLhsl(RS, mid) < tgt) lo=mid; else hi=mid; }
+  const SL = (lo + hi)/2;                  // the room
+  const ML = light ? 14 : 95;              // and what a mark on it is made in
+  /* the part keeps its own lightness - it is the one thing on the sheet
+     at full strength - and the faces are spread either side of it */
+  const DL = Math.min(Math.max(l*100, 12), 88);
+  return {
+    bg:   hsl(RS, SL),
+    pool: hsl(RS*0.8, light ? SL - 4 : SL + 5),
+    part: hsl(S0, DL),
+    top:  hsl(S0*0.94, Math.min(DL + 10, 96)),
+    side: hsl(S0, DL - 2),
+    end:  hsl(S0*1.00, Math.max(DL - 12, 4)),
+    line: hsl(SC*0.20, ML),
+    dim:  hsl(SC*0.18, light ? 34 : 64),
+    text: hsl(SC*0.16, ML),
+    faint:hsl(SC*0.20, light ? 42 : 48)
+  };
+}
+
+function savePNG(){
+  dirty = true; draw();
+  cvs.toBlob(b => { if(b){ download('malleable-sc1.png', b); say('PNG out'); } }, 'image/png');
+}
+function saveDXF(){
+  const J = cutJob();
+  if(!J.flats.length){ say('Nothing here fits the sheet'); return; }
+  download('malleable-sc1-cut.dxf', new Blob([dxf()], { type:'application/dxf' }));
+  say(J.big.length ? J.big.length + (J.big.length > 1 ? ' pieces are' : ' piece is') + ' too big for the sheet and NOT in the file'
+    : J.sheets.length + (J.sheets.length > 1 ? ' sheets out' : ' sheet out'));
+}
+/* The sheet: the photograph, the figures, the front elevation, the list
+   of pieces and every sheet of stock with the pieces laid out on it. */
+const trace = (q, px, py, k) => outline(q).map((a, i, all) => (i ? (all[i-1][2]
+  ? 'A' + (q.arc.R*k).toFixed(2) + ' ' + (q.arc.R*k).toFixed(2) + ' 0 0 0 ' : 'L') : 'M') + px(a[0]) + ' ' + py(a[1])).join('') + 'Z';
+function sheetSVG(){
+  const pal = sheetPal(S.col), J = cutJob(), sh = stock();
+  const W = 2200, M = 110, GP = 84, cw = (W - M*2 - GP)/2;
+  const F  = 'font-family="Helvetica Neue,Helvetica,Arial,sans-serif"';
+  const text = (x, y, t, size, fill, opt) => '<text ' + F + ' x="' + (+x).toFixed(1) + '" y="' + (+y).toFixed(1) +
+    '" font-size="' + size + '" fill="' + fill + '"' + (opt || '') + '>' + t + '</text>';
+  const rect = (x,y,w,h,attr) => '<rect x="' + x.toFixed(2) + '" y="' + y.toFixed(2) + '" width="' +
+    Math.max(w,0).toFixed(2) + '" height="' + Math.max(h,0).toFixed(2) + '" ' + attr + '/>';
+  const rowA = { y:176, h:700 }, listH = 70 + J.groups.length*34 + 30;
+  const rowB = { y:rowA.y + rowA.h + 84, h:Math.max(620, listH) };
+  const cols = J.sheets.length > 1 ? 2 : 1, nk = (cols > 1 ? cw : W - M*2)/sh.L, nh = sh.W*nk + 70;
+  const rowC = rowB.y + rowB.h + 70;
+  const H = rowC + Math.ceil(J.sheets.length/cols)*nh + 90;
+  let s = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ' + W + ' ' +
+    H.toFixed(0) + '" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">';
+  s += '<rect width="100%" height="100%" fill="' + pal.bg + '"/>';
+  s += text(M, 92, 'MALLEABLE SC1', 46, pal.text, ' letter-spacing="5" font-weight="500"');
+  s += text(M, 132, finName(S.col).toUpperCase(), 24, pal.faint, ' letter-spacing="7"');
+  /* the photograph, cut to its own proportions */
+  const sx = W - M - 470, cardW = sx - M - 92;
+  try {
+    dirty = true; draw();
+    let src = cvs;
+    if(cvs.width > 1600){
+      src = document.createElement('canvas'); src.width = 1600;
+      src.height = Math.max(1, Math.round(cvs.height*1600/cvs.width));
+      const g2 = src.getContext('2d'); g2.imageSmoothingQuality = 'high';
+      g2.drawImage(cvs, 0, 0, src.width, src.height);
+    }
+    const url = src.toDataURL('image/jpeg', 0.92), ar = cvs.width/Math.max(cvs.height, 1);
+    let iw = cardW, ih = cardW/ar;
+    if(ih > rowA.h){ ih = rowA.h; iw = ih*ar; }
+    const box = ' x="' + M + '" y="' + (rowA.y + (rowA.h-ih)/2).toFixed(1) + '" width="' + iw.toFixed(1) + '" height="' + ih.toFixed(1) + '"';
+    s += '<image' + box + ' preserveAspectRatio="none" href="' + url + '" xlink:href="' + url + '"/>';
+    s += '<rect' + box + ' fill="none" stroke="' + pal.faint + '" stroke-width="1"/>';
+  } catch(e){}
+  let sy = rowA.y + 54;
+  for(const [k, v, m] of [
+    ['WIDTH',  inch(S.W) + ' in', mm(S.W) + ' mm'], ['DEPTH', inch(S.D) + ' in', mm(S.D) + ' mm'],
+    ['HEIGHT', inch(S.H) + ' in', mm(S.H) + ' mm'], ['LEGS',  inch(S.foot) + ' in', mm(S.foot) + ' mm'],
+    ['CHAMBERS', cells.length, tally()],
+    ['STOCK', trim(S.t) + ' in', J.dowels + ' dowels, ' + dowMM() + ' × 30 mm'],
+    ['SHEETS', J.sheets.length, sh.name + ' ft']]){
+    s += text(sx, sy, k, 19, pal.faint, ' letter-spacing="3"') + text(sx, sy+38, v, 34, pal.text) + text(sx+190, sy+38, m, 22, pal.dim);
+    s += '<line x1="' + sx + '" y1="' + (sy+62) + '" x2="' + (sx+420) + '" y2="' + (sy+62) + '" stroke="' + pal.faint + '" stroke-width="1" opacity="0.45"/>';
+    sy += 92;
+  }
+  /* the front elevation, with the clear size of every chamber */
+  s += rect(M, rowB.y, cw, rowB.h, 'rx="10" fill="' + pal.pool + '"');
+  const k = Math.min((cw-240)/S.W, (rowB.h-230)/S.H);
+  const ex = x => M + cw/2 + 30 + x*k, ez = z => rowB.y + (rowB.h-50)/2 - 20 + (S.H/2 - z)*k;
+  const face = (lo, hi, fill) => rect(ex(lo[0]), ez(hi[2]), (hi[0]-lo[0])*k, (hi[2]-lo[2])*k,
+    'fill="' + fill + '" stroke="' + pal.line + '" stroke-width="1.4"');
+  for(const p of parts) if(p.role === 'back') s += face(p.lo, p.hi, pal.end);
+  for(const p of parts) if(['side','leg'].includes(p.role)) s += face(p.lo, p.hi, pal.side);
+  for(const p of parts) if(['top','bottom','div'].includes(p.role)) s += face(p.lo, p.hi, pal.side);
+  for(const p of parts) if(p.role === 'front'){
+    const q = { U:p.hi[0]-p.lo[0], V:p.hi[2]-p.lo[2], arc:p.arc && { u:p.arc[0], v:p.arc[2], R:p.arc[3] } };
+    s += '<path d="' + trace(q, u => ex(p.lo[0]+u).toFixed(2), v => ez(p.lo[2]+v).toFixed(2), k) + '" fill="' + pal.part + '" stroke="' + pal.line + '" stroke-width="1.4"/>';
+    if(p.bore) s += '<circle cx="' + ex(p.bore[0]).toFixed(2) + '" cy="' + ez(p.bore[2]).toFixed(2) + '" r="' + (BORE/2*k).toFixed(2) + '" fill="' + pal.bg + '" stroke="' + pal.line + '" stroke-width="1.4"/>';
+    if(p.door)                             // the usual mark for a door: it points at the hinge
+      s += '<path d="M' + ex(p[p.left ? 'hi' : 'lo'][0]).toFixed(1) + ' ' + ez(p.hi[2]).toFixed(1) + 'L' + ex(p[p.left ? 'lo' : 'hi'][0]).toFixed(1) + ' ' + ez((p.lo[2]+p.hi[2])/2).toFixed(1) +
+        'L' + ex(p[p.left ? 'hi' : 'lo'][0]).toFixed(1) + ' ' + ez(p.lo[2]).toFixed(1) + '" fill="none" stroke="' + pal.bg + '" stroke-width="1.4" stroke-dasharray="7 6" opacity="0.4"/>';
+  }
+  const bare = S.col ? (sheetPal(S.col).line) : '#121214';
+  for(const c of cells){
+    const w = (c.x1-c.x0)*k, h = (c.z1-c.z0)*k, t = inch(c.x1-c.x0) + ' × ' + inch(c.z1-c.z0);
+    const fs = Math.min(22, w/(t.length*0.56), h*0.5);
+    if(fs >= 7) s += '<g>' + text(ex((c.x0+c.x1)/2), ez((c.z0+c.z1)/2) + fs*0.35, t, fs.toFixed(1), bare,
+      ' text-anchor="middle" stroke="' + (S.col ? pal.pool : pal.part) + '" stroke-width="' + (S.col ? 4 : 0) + '" paint-order="stroke"') + '</g>';
+  }
+  const dl = (x1,y1,x2,y2) => '<path d="M' + x1.toFixed(1) + ' ' + y1.toFixed(1) + 'L' + x2.toFixed(1) + ' ' + y2.toFixed(1) +
+    (x1 === x2 ? 'M' + (x1-7).toFixed(1) + ' ' + y1.toFixed(1) + 'h14M' + (x2-7).toFixed(1) + ' ' + y2.toFixed(1) + 'h14'
+               : 'M' + x1.toFixed(1) + ' ' + (y1-7).toFixed(1) + 'v14M' + x2.toFixed(1) + ' ' + (y2-7).toFixed(1) + 'v14') +
+    '" stroke="' + pal.dim + '" stroke-width="1.4" fill="none"/>';
+  const xl = ex(-S.W/2) - 44, yb = ez(0) + 44, ym = ez(S.H/2);
+  s += dl(xl, ez(S.H), xl, ez(0)) + dl(ex(-S.W/2), yb, ex(S.W/2), yb);
+  s += text(xl-16, ym, inch(S.H) + ' in', 27, pal.text, ' text-anchor="middle" transform="rotate(-90 ' + (xl-16).toFixed(1) + ' ' + ym.toFixed(1) + ')"');
+  s += text(ex(0), yb+36, inch(S.W) + ' in', 27, pal.text, ' text-anchor="middle"');
+  s += text(M + cw/2, rowB.y + rowB.h - 20, 'FRONT ELEVATION · CLEAR SIZES', 17, pal.faint, ' letter-spacing="4" text-anchor="middle"');
+  /* the pieces */
+  const lx = M + cw + GP;
+  s += rect(lx, rowB.y, cw, rowB.h, 'rx="10" fill="' + pal.pool + '"');
+  s += text(lx+40, rowB.y+48, 'PIECES', 19, pal.faint, ' letter-spacing="5"');
+  J.groups.forEach((g,i) => {
+    const y = rowB.y + 88 + i*34;
+    s += text(lx+40, y, g.no, 22, pal.faint) + text(lx+96, y, g.name, 22, pal.text);
+    s += text(lx+cw-250, y, '×' + g.qty, 22, pal.dim, ' text-anchor="end"');
+    s += text(lx+cw-40, y, trim(g.U) + ' × ' + trim(g.V) + (g.big ? ' !' : ''), 22, pal.text, ' text-anchor="end"');
+  });
+  /* and the stock */
+  J.sheets.forEach((st, i) => {
+    const X = M + (i%cols)*(cw+GP), Y = rowC + Math.floor(i/cols)*nh;
+    s += rect(X, Y, sh.L*nk, sh.W*nk, 'fill="' + pal.pool + '" stroke="' + pal.faint + '" stroke-width="1"');
+    for(const { q, x, y } of st.put){
+      const px = u => (X+(x+u)*nk).toFixed(2), py = v => (Y+(sh.W-y-v)*nk).toFixed(2);
+      s += '<path d="' + trace(q, px, py, nk) + '" fill="' + pal.part + '" stroke="' + pal.line + '" stroke-width="1.2"/>';
+      if(q.bore) s += '<circle cx="' + px(q.bore.u) + '" cy="' + py(q.bore.v) + '" r="' + (BORE/2*nk).toFixed(2) + '" fill="' + pal.pool + '" stroke="' + pal.line + '" stroke-width="1.2"/>';
+      const e = edgeDeep(), R = Math.max(dowD()/2*nk, 1.6);
+      for(const h of q.holes) s += '<circle cx="' + (X+(x+h.u)*nk).toFixed(2) + '" cy="' + (Y+(sh.W-y-h.v)*nk).toFixed(2) + '" r="' + (h.d ? Math.max(h.d/2*nk, 1.4) : R).toFixed(2) +
+        '" fill="' + (h.side === 'A' ? bare : 'none') + '" stroke="' + bare + '" stroke-width="0.9"/>';
+      for(const h of q.ends) s += '<path d="M' + (X+(x+h.u)*nk).toFixed(2) + ' ' + (Y+(sh.W-y-h.v)*nk).toFixed(2) + 'l' + (h.du*e*nk).toFixed(2) + ' ' +
+        (-h.dv*e*nk).toFixed(2) + '" stroke="' + bare + '" stroke-width="1.4" fill="none"/>';
+      const fs = Math.min(24, q.V*nk*0.5);
+      s += text(X+(x+q.U/2)*nk, Y+(sh.W-y-q.V/2)*nk+fs*0.35, q.no, fs.toFixed(1), bare, ' text-anchor="middle" stroke="' +
+        (S.col ? pal.pool : pal.part) + '" stroke-width="4" paint-order="stroke"');
+    }
+    s += text(X, Y+sh.W*nk+30, 'SHEET ' + (i+1), 17, pal.faint, ' letter-spacing="4"');
+  });
+  s += text(M, H-36, J.big.length ? 'Marked ! is larger than the sheet and is not laid out. Solid: drilled from this face. Hollow: from the underside. Ticks: bored into the end.'
+    : 'Solid: drilled from this face. Hollow: from the underside. Ticks: bored into the end.', 20, pal.dim);
+  if(J.hinges) s += text(M, H-64, J.hinges + ' concealed hinges for inset doors: 35 mm cup, plate on 5 mm holes 32 mm apart.', 20, pal.dim);
+  s += text(W-M, H-36, 'noahtaylor.co', 22, pal.faint, ' text-anchor="end"');
+  return s + '</svg>';
+}
+function saveSVG(){
+  download('malleable-sc1-sheet.svg', new Blob([sheetSVG()], { type:'image/svg+xml' }));
+  say('Sheet out');
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   11 · OPTIONS + INSPECTOR
+   ══════════════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+const optsEl = $('opts'), panel = $('panel');
+const el = (tag,cls,html) => { const e = document.createElement(tag); if(cls) e.className = cls; if(html != null) e.innerHTML = html; return e; };
+const press = (b, on) => b.setAttribute('aria-pressed', String(on));
+const DK = ['W','D','H','foot'];
+function buildOpts(){
+  optsEl.innerHTML = '';
+  optsEl.appendChild(el('div','tname','Malleable SC1'));
+  const g0 = el('div','ogrp');
+  for(const k of DK){
+    g0.appendChild(el('label',null, DIMS[k].label));
+    const o = el('output',null,''); o.id = 'o-'+k; g0.appendChild(o);
+  }
+  optsEl.appendChild(g0); syncOpts();
+}
+function syncOpts(){ for(const k of DK){ const o = $('o-'+k); if(o) o.textContent = inch(S[k]) + '"'; } }
+/* a figure: type it, or sweep it sideways */
+function figure(parent, id, label, unitText, get, set, per){
+  const r = el('div','row'); r.id = 'r-' + id;
+  r.appendChild(el('label',null,label));
+  const i = document.createElement('input');
+  i.type = 'number'; i.className = 'num'; i.step = 'any'; i.id = 'n-' + id;
+  i.setAttribute('aria-label', label); i.placeholder = '—';
+  let nd = null;
+  i.addEventListener('pointerdown', e => {
+    if(document.activeElement === i) return;
+    e.preventDefault(); nd = { x:e.clientX, v:get() }; i.setPointerCapture(e.pointerId);
+  });
+  i.addEventListener('pointermove', e => {
+    if(!nd || !per) return;
+    const dx = e.clientX - nd.x;
+    if(Math.abs(dx) > 1){ nd.moved = true; set(nd.v + dx*per); remake(); reframe(); sync(); }
+  });
+  i.addEventListener('pointerup', () => {
+    if(nd && !nd.moved){ i.focus(); i.select(); } else if(nd) snap();
+    nd = null;
+  });
+  i.addEventListener('change', () => {
+    const v = parseFloat(i.value);
+    if(isFinite(v)){ set(v); remake(); reframe(); snap(); }
+    i.blur(); sync();
+  });
+  i.addEventListener('blur', () => sync());
+  i.addEventListener('keydown', e => { if(e.key === 'Enter') i.blur(); });
+  r.append(i, el('span','unit',unitText)); parent.appendChild(r);
+  return i;
+}
+function slider(parent, id, label, set, end){
+  const sl = document.createElement('input');
+  sl.type = 'range'; sl.step = 'any'; sl.id = 's-' + id; sl.setAttribute('aria-label', label);
+  sl.addEventListener('input', () => set(parseFloat(sl.value)));
+  sl.addEventListener('change', () => { if(end) end(); sl.blur(); });
+  const w = el('div','slrow'); w.appendChild(sl); parent.appendChild(w);
+  return sl;
+}
+function sect(title, wide){
+  const s = el('div','sect' + (wide ? ' wide' : ''));
+  if(title) s.appendChild(el('h2',null,title));
+  panel.appendChild(s); return s;
+}
+function button(parent, label, fn, title){
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn'; b.textContent = label; b.onclick = fn;
+  if(title) b.title = title;
+  parent.appendChild(b); return b;
+}
+function seg(parent, id, label, opts){
+  const r = el('div','row'), s = el('div','seg'); s.id = 'seg-' + id;
+  if(label){ const l = el('label',null,label); l.style.flex = '0 0 62px'; r.appendChild(l); }
+  for(const [txt, val, fn] of opts){
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = txt; b.dataset.v = val; b.onclick = fn; s.appendChild(b);
+  }
+  r.appendChild(s); parent.appendChild(r);
+}
+const pick = (id, val) => { const s = $('seg-'+id); if(s) for(const b of s.children) press(b, b.dataset.v === String(val)); };
+
+function buildPanel(){
+  panel.innerHTML = '';
+  const s0 = sect('Type'), gp = el('div','gridw'); gp.id = 'presets';
+  for(const p of PRESETS) button(gp, p[0], () => applyPreset(p), p[1] + ' × ' + p[2] + ' × ' + p[3] + ' in');
+  s0.appendChild(gp);
+
+  const sc = sect('Chamber');
+  seg(sc, 'dr', '', [['Drawer', 'drawer', () => setFront('drawer')], ['Door', 'door', () => setFront('door')],
+                    ['Open', 'open', () => setDrawer(false)]]);
+  const g1 = el('div','grid2'); g1.style.margin = '5px 0 4px';
+  const cutBtn = (id, word, d, fn, tip) => {
+    const b = button(g1, '', fn, tip); b.id = id; b.classList.add('cut');
+    b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2.5h13v11h-13z' + d + '"/></svg>' + word;
+  };
+  cutBtn('b-x', 'Split vertical', 'M8 2.5v11', () => splitSel('x'), 'An upright divider: two chambers side by side (V)');
+  cutBtn('b-z', 'Split horizontal', 'M1.5 8h13', () => splitSel('z'), 'A level shelf: two chambers one over the other (H)');
+  sc.appendChild(g1);
+  const g3 = el('div','grid2'); g3.style.margin = '0 0 7px';
+  button(g3, 'Remove chamber', removeSel, 'Take out what is picked (Delete)').id = 'b-rm';
+  sc.appendChild(g3);
+  figure(sc, 'cw', 'Clear width', 'in', () => sel() ? sel().n.cw : 0, v => setCell('x', v), 0.0625);
+  figure(sc, 'ch', 'Clear height', 'in', () => sel() ? sel().n.ch : 0, v => setCell('z', v), 0.0625);
+  const hc = el('p','hint',''); hc.id = 'h-cell'; sc.appendChild(hc);
+
+  const sg = sect('All chambers');
+  figure(sg, 'gx', 'Even grid, across', '', () => (gridNow() || [1,1])[0], v => setGrid(v, (gridNow() || [1,1])[1]));
+  figure(sg, 'gz', 'Even grid, up', '', () => (gridNow() || [1,1])[1], v => setGrid((gridNow() || [1,1])[0], v));
+  seg(sg, 'all', 'Fronts', [['On', true, () => allDrawers(true)], ['Off', false, () => allDrawers(false)]]);
+  const pull = (word, k, msg) => [word, k, () => { S.pull = k; done(msg); }];
+  seg(sg, 'pull', 'Pull', [pull('Plain', 'plain', 'Plain fronts'), pull('Gap', 'gap', 'An inch off the top of every drawer, the opening side of every door'),
+                           pull('Corner', 'corner', 'A 2 in radius: top right on a drawer, the opening side of a door'),
+                           pull('Hole', 'hole', 'A 1 in hole half an inch in: from the top of a drawer, the opening side of a door')]);
+  seg(sg, 'back', 'Back', [['All', true, () => { S.back = true; done('A back in every chamber'); }],
+                           ['Fronts only', false, () => { S.back = false; done('Open chambers run right through'); }]]);
+
+  const s1 = sect('Size');
+  for(const k of DK){
+    figure(s1, k, DIMS[k].label, 'in', () => S[k], v => setDim(k, v), 0.0625);
+    slider(s1, k, DIMS[k].label, v => { setDim(k, v); remake(); reframe(); sync(); }, snap);
+  }
+  const h1 = el('p','hint',''); h1.id = 'h-size'; s1.appendChild(h1);
+
+  const s2 = sect('View');
+  seg(s2, 'view', '', [['Iso','iso',goIso],['Front','F',() => goFace('F')],['End','R',() => goFace('R')],['Plan','plan',goPlan]]);
+  const lab = t => { const r = el('div','row'); r.style.margin = '6px 0 0'; r.appendChild(el('label',null,t)); s2.appendChild(r); };
+  lab('Fronts open');
+  const so = slider(s2, 'open', 'Fronts open', v => { shutting = null; for(const n of leaves()) if(n.dr) n.o = v; repose(); reframe(); });
+  lab('Pieces apart');
+  const sa = slider(s2, 'apart', 'Pieces apart', v => { S.apart = v; repose(); reframe(); });
+  for(const x of [so, sa]){ x.min = 0; x.max = 1; x.value = 0; }
+
+  const sf = sect('Finish'), swg = el('div','swg'); swg.id = 'swatches';
+  FIN.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sw' + (c.hex ? '' : ' raw');
+    b.dataset.i = i; b.title = c.name; b.setAttribute('aria-label', c.name);
+    if(c.hex) b.style.background = c.hex;
+    b.onclick = () => setFinish(c.hex); swg.appendChild(b);
+  });
+  sf.appendChild(swg);
+
+  const st = sect('Stock');
+  const setSheet = k => () => { S.sheet = k; settle(); done(SHEETS[k].name + ' sheets'); };
+  seg(st, 'sheet', 'Sheet', Object.keys(SHEETS).map(k => [SHEETS[k].name, k, setSheet(k)]));
+  figure(st, 't', 'Thickness, measured', 'in', () => S.t, setThick);
+  const list = el('div','cuts'); list.id = 'cuts'; st.appendChild(list);
+  const hs = el('p','hint',''); hs.id = 'h-cut'; st.appendChild(hs);
+
+  const s3 = sect('Out'), g2 = el('div','grid2');
+  button(g2, 'Cut file', saveDXF, 'DXF, in inches: every sheet laid out, holes and cuts on their own layers');
+  button(g2, 'Sheet', saveSVG, 'SVG: the drawing, the pieces and the layout');
+  button(g2, 'PNG', savePNG);
+  s3.appendChild(g2);
+  s3.appendChild(el('p','hint','The cut file is DXF in inches. A router cuts the outlines and drills the faces. The holes in the ends are ' +
+    'marked on an EDGE_BORE layer, one line each: those want a horizontal borer or a dowelling jig, centred on the thickness. ' +
+    'Pieces drilled on both faces get a second drawing for face B: drill that first, flip the sheet on its long edge, then do face A and the outlines.'));
+  syncPanel();
+}
+let listed = null;
+function syncPanel(){
+  const put = (id, v) => { const i = $('n-'+id); if(i && document.activeElement !== i) i.value = v; };
+  for(const k of DK){
+    put(k, trim(S[k]));
+    const sl = $('s-'+k);
+    if(sl){ const [lo,hi] = range(k); sl.min = lo; sl.max = hi; if(document.activeElement !== sl) sl.value = S[k]; }
+  }
+  put('t', trim(S.t));
+  const g = gridNow(); put('gx', g ? g[0] : ''); put('gz', g ? g[1] : '');
+  const h = sel();
+  put('cw', h ? trim(h.n.cw) : ''); put('ch', h ? trim(h.n.ch) : '');
+  for(const b of [$('b-x'), $('b-z'), $('n-cw'), $('n-ch'), ...$('seg-dr').children]) b.disabled = !h;
+  pick('dr', !h ? null : !fronted(h.n) ? 'open' : isDoor(h.n) ? 'door' : 'drawer');
+  const eg = edge();
+  const can = eg || (h && h.p), wide = can && !dragging && tooWide();
+  $('b-rm').disabled = !can || wide;
+  $('b-rm').textContent = eg ? 'Remove ' + edgeWord(eg.n) : 'Remove chamber';
+  const all = leaves(), dr = all.filter(n => n.dr).length;
+  pick('all', dr === all.length ? true : dr === 0 ? false : null);
+  pick('pull', S.pull); pick('back', S.back); pick('sheet', S.sheet);
+  pick('view', S.plan ? 'plan' : S.face || (atIso() ? 'iso' : null));
+  $('s-apart').value = S.apart;
+  const shape = n => n.kids ? n.dir + '(' + n.kids.map(shape).join() + ')' : n.dr ? 'd' : 'o';
+  [...$('presets').children].forEach((b,i) => {
+    const p = PRESETS[i];
+    let on = Math.abs(S.W-p[1]) + Math.abs(S.D-p[2]) + Math.abs(S.H-p[3]) + Math.abs(S.foot-p[4]) < 0.01;
+    if(on){ const keep = nid; on = shape(p[5]()) === shape(S.tree); nid = keep; }
+    press(b, on);
+  });
+  if(h && tooTall(h.n)) $('seg-dr').children[0].disabled = true;
+  if(h && tooBig(h.n)) $('seg-dr').children[1].disabled = true;
+  if(h){
+    const n = h.n, r = REVEAL*2, d = S.t;
+    $('h-cell').innerHTML = fronted(n)
+      ? isDoor(n) ? 'Behind the door: ' + inch(n.cw) + ' × ' + inch(S.D-2*d) + ' × ' + inch(n.ch) + ' in.'
+      : 'Inside the drawer: ' + inch(n.cw-r-2*d) + ' × ' + inch(S.D-3*d-REVEAL) + ' × ' + inch(n.ch-r-(S.pull === 'gap' ? LIP : S.pull === 'corner' ? cornerR(n.cw-r, n.ch-r) : 0)-BOTUP-d) + ' in.'
+      : 'Open, ' + inch(S.D - (S.back ? d : 0)) + ' in deep.';
+    if(tooBig(n) && (tooTall(n) || (n.dr && !fronted(n))))
+      $('h-cell').innerHTML += ' Too big for a door, which stops at ' + DOORW + ' in wide and ' + DOORH + ' in tall. Split it to close it.';
+    else if(n.dr && tooTall(n)) $('h-cell').innerHTML += ' Over ' + DRTALL + ' in tall is always a door.';
+    if(wide) $('h-cell').innerHTML += ' It stays: without it a drawer would be wider than ' + DRMAX + ' in.';
+  }
+  else $('h-cell').textContent = eg ? 'A ' + edgeWord(eg.n) + (wide ? '. It stays: without it a drawer would be wider than ' + DRMAX + ' in.' : '. Remove it and the chambers either side become one.')
+    : 'Nothing picked. Click a chamber, or a panel between two.';
+  $('h-size').innerHTML = mm(S.W) + ' × ' + mm(S.D) + ' × ' + mm(S.H) + ' mm. The longest unsupported span is ' + inch(spans) + ' in' +
+    (spans > 36 ? ' - long for ' + trim(S.t) + ' in sheet under a heavy load. Split it to stiffen it.' : '.');
+  [...$('swatches').children].forEach(b => press(b, FIN[+b.dataset.i].hex === S.col));
+  /* packing the sheets is the one slow thing here; not while a hand is
+     on the object */
+  if(!dragging && listed !== cutJob()){
+    const J = listed = cutJob();
+    $('cuts').innerHTML = J.groups.map(q => '<div' + (q.big ? ' class="big"' : '') + '><i>' + q.no + '</i><span>' + q.name +
+      '</span><i>×' + q.qty + '</i><b>' + trim(q.U) + ' × ' + trim(q.V) + '</b></div>').join('');
+    const area = J.flats.reduce((a,q) => a + q.U*q.V, 0), tot = J.sheets.length*stock().L*stock().W;
+    const wideFit = (stock().W - 2*EDGE - GAP)/2;
+    $('h-cut').innerHTML = J.sheets.length + (J.sheets.length === 1 ? ' sheet, ' : ' sheets, ') + (tot ? Math.round(area/tot*100) : 0) + '% used. ' + J.dowels + ' dowels, ' + dowMM() + ' × 30 mm.' +
+      (J.hinges ? ' ' + J.hinges + ' concealed hinges, inset, 35 mm cup.' : '') +
+      (J.unhung ? ' <b>' + J.unhung + '</b>' : '') +
+      (stock().W === 48 && S.D > wideFit + 1e-6 ? ' At ' + inch(wideFit) + ' in deep or less, two panels fit across a sheet.' : '') +
+      (J.big.length ? ' <b>' + J.big.length + (J.big.length > 1 ? ' pieces are' : ' piece is') + ' larger than the sheet and will not be in the cut file.</b> Split the chamber, or use the bigger sheet.' : '');
+    $('st-sheets').textContent = J.sheets.length + ' × ' + stock().name;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   12 · SYNC + FRAME
+   ══════════════════════════════════════════════════════════════════ */
+function setHint(){
+  $('hint').textContent = glErr ? 'The view could not be built here: ' + glErr
+    : innerWidth <= 880 ? 'Tap a chamber or panel to pick it, off it to let go — pull a drawer to open it — drag to turn.'
+    : 'Click a chamber or a panel to pick it, off the object to let go and shut everything, twice to put a front in or take it out. Pull a front to open it, a panel to move it, a side or the top to resize.';
+}
+function sync(){
+  syncOpts();
+  $('st-in').textContent = inch(S.W) + ' × ' + inch(S.D) + ' × ' + inch(S.H) + ' in';
+  $('st-mm').textContent = mm(S.W) + ' × ' + mm(S.D) + ' × ' + mm(S.H) + ' mm';
+  $('st-ch').textContent = cells.length + ', ' + tally();
+  $('st-view').textContent = S.plan ? 'PLAN' : S.face ? FACES[S.face].name + ' ELEVATION' : atIso() ? 'ISOMETRIC' : 'FREE';
+  syncPanel();
+}
+/* one step of the drawers going home */
+function shut(dt){
+  let left = false;
+  for(const n of leaves()) if(n.o && shutting.has(n.id)){
+    n.o = n.o < 0.01 ? 0 : n.o*Math.exp(-dt/0.09);
+    left = true;
+  }
+  if(left){ repose(); return; }
+  shutting = null;
+  $('s-open').value = 0;
+  if(!leaves().some(n => n.o)) reframe();
+}
+let prev = performance.now();
+const ease = (c,t,dt,tau) => Math.abs(t-c) < 1e-5 ? t : c + (t-c)*(1 - Math.exp(-dt/tau));
+let slow = 0, wasMoving = false;
+function frame(t){
+  const gone = (t-prev)/1000, dt = Math.min(0.05, gone) || 0.016; prev = t;
+  const hand = t - handAt < 160, orbit = !!drag && drag.kind === 'orbit';
+  const moving = hand || (orbit && drag.moved > 3) || Math.abs(A.scale/S.scale - 1) > 1e-3 || Math.abs(A.az - S.az) + Math.abs(A.el - S.el) > 1e-3;
+  /* three slow frames running, and it is drawn coarser till it stops */
+  slow = moving && wasMoving && gone > 0.026 ? slow + 1 : moving ? Math.max(0, slow - 0.25) : 0;
+  coarse = moving && (coarse || slow >= 3); wasMoving = moving;
+  resize();
+  const tau = orbit ? 0.02 : 0.12, near = hand ? handTau : 0.05;
+  A.az = ease(A.az, S.az, dt, tau); A.el = ease(A.el, S.el, dt, tau);
+  for(const k of ['scale','tx','ty','tz']) A[k] = near ? ease(A[k], S[k], dt, near) : S[k];
+  if(shutting) shut(Math.max(dt, gone));     // by the clock, however slow the frames
+  try{ draw(); rulers(); overlay(); }
+  catch(err){ if(!frame.cried){ frame.cried = true; console.error(err); say('Something went wrong drawing that frame'); } }
+  requestAnimationFrame(frame);
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   13 · KEYBOARD
+   ══════════════════════════════════════════════════════════════════ */
+addEventListener('keydown', e => {
+  const t = e.target || document.body, tag = (t.tagName||'').toLowerCase();
+  if(t.isContentEditable || tag === 'textarea' || (tag === 'input' && t.type !== 'range')){
+    if(e.key === 'Escape') t.blur();
+    return;
+  }
+  if(e.metaKey || e.ctrlKey){
+    if(e.key.toLowerCase() === 'z'){ e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    return;
+  }
+  if(e.code === 'Space' && tag !== 'button'){ spaceDown = true; viewEl.style.cursor = 'grab'; e.preventDefault(); return; }
+  const k = e.key.toLowerCase();
+  if(k === 'f'){ fitView(); say('Fit'); }
+  else if(k === '+' || k === '=') zoomAt(1/1.3, vw/2, vh/2);
+  else if(k === '-') zoomAt(1.3, vw/2, vh/2);
+  else if(k === 'p') goPlan();
+  else if(k === 'd'){ const h = sel(); if(h) setDrawer(!fronted(h.n)); }
+  else if(k === 'v') splitSel('x');
+  else if(k === 'h') splitSel('z');
+  else if(k === 'delete' || k === 'backspace'){ e.preventDefault(); removeSel(); }
+  else if(k === 'escape') goIso();
+});
+addEventListener('keyup', e => { if(e.code === 'Space'){ spaceDown = false; setCursor(); } });
+addEventListener('click', e => { const b = e.target.closest && e.target.closest('button'); if(b && e.detail) b.blur(); });
+let reflow = 0;
+addEventListener('resize', () => {
+  buildOpts(); setHint();
+  clearTimeout(reflow);
+  reflow = setTimeout(() => { resize(); sync(); }, 140);
+});
+/* the paper itself changing shape, for whatever reason: a window, a
+   panel, a phone on its side */
+new ResizeObserver(() => { resize(); if(!userFramed) fitView(); }).observe(viewEl);
+/* the zoom, for a hand with no wheel */
+const zb = $('zoom');
+zb.addEventListener('pointerdown', e => e.stopPropagation());
+zb.addEventListener('dblclick', e => e.stopPropagation());
+zb.children[0].onclick = () => zoomAt(1.3, vw/2, vh/2);
+zb.children[1].onclick = () => fitView();
+zb.children[2].onclick = () => zoomAt(1/1.3, vw/2, vh/2);
+
+/* ══════════════════════════════════════════════════════════════════
+   14 · BOOT - on System_stock, as it stands in the file
+   ══════════════════════════════════════════════════════════════════ */
+S.tree = PRESETS[0][5](); S.sel = S.tree.kids[0].id;
+build();
+resize();
+document.documentElement.setAttribute('data-theme','light');
+fitView();
+Object.assign(A, { scale:S.scale, tx:S.tx, ty:S.ty, tz:S.tz });
+buildOpts(); buildPanel(); setHint(); setCursor();
+snap(); sync();
+requestAnimationFrame(frame);
+
+})();
+</script>
+
+</body>
+</html>
