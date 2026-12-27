@@ -288,8 +288,12 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
 
    THE DRAWER is a front the size of the chamber less a sixteenth all
    round, flush with the front of the case as the design file has it,
-   and a back to match it. The sides and the bottom join the two,
-   dowelled like everything else. It runs back to a panel that closes
+   and a back that goes right up to the underside of what is over it,
+   however low the sides are. Pulled out, a drawer wants to tip forward;
+   the back comes up against that panel, slides along it and holds the
+   drawer level. The sides and the bottom join the two, dowelled like
+   everything else, and ride 1/8 in clear on small bearings under the
+   sides, which are bought, not cut. It runs back to a panel that closes
    the case behind it, which a drawer always has. None is made wider
    than 48 in: a chamber that would need one is divided evenly.
 
@@ -330,6 +334,8 @@ const DRTALL = 12;             // and the tallest; past it, it is a door
 const DRHIGH = 48;             // nor does one go higher off the floor than this; above it, a door
 const DOORW = 30, DOORH = 60;  // the biggest door; past either the chamber stands open
 const SLIM = 24;               // unless it is no wider than this, and then it is as tall as it likes
+const ROLL   = 1/8;            // the bearings under a drawer, and the room they want
+const ROLLAT = 4;              // the most between two along a side
 const BOTUP  = 3/8;            // the drawer's bottom sits this far up its sides
 const CWMIN = 4, CHMIN = 3;    // the smallest clear chamber
 const INMIN = 2.5;             // and the smallest compartment inside one
@@ -683,24 +689,28 @@ function build(){
       hung.push([F, bd, n]);
       return;
     }
-    const a0 = cx0+r, a1 = cx1-r, z0 = cz0+r, z1 = cz1-r - (S.pull === 'gap' ? LIP : 0);
+    const a0 = cx0+r, a1 = cx1-r, z0 = cz0+r, z1 = cz1-r - (S.pull === 'gap' ? LIP : 0), zb = cz0+ROLL;
     const F  = add(parted('Drawer front','front', 1, 0, [a0,f,z0],   [a1,f+t,z1], X));
-    const K  = add(parted('Drawer back', 'dback', 1, 0, [a0,e-t,z0], [a1,e,z1], X));
-    const s0 = add(parted('Drawer side', 'dside', 0, 1, [a0,f+t,z0],   [a0+t,e-t,z1], X));
-    const s1 = add(parted('Drawer side', 'dside', 0, 1, [a1-t,f+t,z0], [a1,e-t,z1], X));
-    const bt = add(parted('Drawer bottom','dbot', 2, 0, [a0+t, f+t, z0+BOTUP], [a1-t, e-t, z0+BOTUP+t], X));
-    /* behind the corner pull the box stops under the curve, level all
-       round, so there is somewhere for a hand to go */
+    const K  = add(parted('Drawer back', 'dback', 1, 0, [a0,e-t,zb], [a1,e,cz1-r], X));     // to the top, whatever the pull does
+    const s0 = add(parted('Drawer side', 'dside', 0, 1, [a0,f+t,zb],   [a0+t,e-t,z1], X));
+    const s1 = add(parted('Drawer side', 'dside', 0, 1, [a1-t,f+t,zb], [a1,e-t,z1], X));
+    const bt = add(parted('Drawer bottom','dbot', 2, 0, [a0+t, f+t, zb+BOTUP], [a1-t, e-t, zb+BOTUP+t], X));
+    /* behind the corner pull the box stops under the curve at the
+       front and sides, so there is somewhere for a hand to go */
     if(S.pull === 'corner'){
       const R = cornerR(a1-a0, z1-z0);
       F.arc = [1, 0, 1, R];                                    // which end of x, y, z
-      for(const p of [K, s0, s1]) p.hi[2] = z1 - R;
+      for(const p of [s0, s1]) p.hi[2] = z1 - R;
     }
     if(S.pull === 'scoop') F.dip = { ax:2, end:1, at:(a0+a1)/2, k:dipK(a1-a0, z1-z0) };
-    for(const p of [s0,s1]){ join(F,p); join(K,p); }
+    for(const p of [s0,s1]){
+      join(F,p); join(K,p);
+      const y0 = p.lo[1]+1, len = p.hi[1]-1 - y0, k = Math.max(1, Math.ceil(len/ROLLAT));
+      p.rolls = Array.from({length:k+1}, (_, i) => ({ p:[(p.lo[0]+p.hi[0])/2, y0 + len*i/k, zb - ROLL/2], a:0 }));
+    }
     for(const p of [F,K,s0,s1]) join(p, bt);
     /* the dividers stop a little under the rim, and under the scoop */
-    if(n.in) inside(n, true, a0+t, a1-t, f+t, e-t, z0+BOTUP+t, Math.min(s0.hi[2], F.dip ? z1 - DIP.D*F.dip.k : z1) - 1/4, { L:s0, R:s1, B:F, T:K });
+    if(n.in) inside(n, true, a0+t, a1-t, f+t, e-t, zb+BOTUP+t, Math.min(s0.hi[2], F.dip ? z1 - DIP.D*F.dip.k : z1) - 1/4, { L:s0, R:s1, B:F, T:K });
   };
   place(S.tree, x0+t, x1-t, foot+t, H-t, { L, R, B, T });
   loose = 0;
@@ -1096,6 +1106,7 @@ function cutlist(){
   }
   return { groups:[...groups.values()], flats:out, big,
     dowels:parts.reduce((a,p) => a + p.ends.length, 0),
+    rolls:parts.reduce((a,p) => a + (p.rolls ? p.rolls.length : 0), 0),
     hinges:parts.reduce((a,p) => a + p.bores.filter(h => h.kind === 'CUP').length, 0),
     unhung:!parts.some(p => p.door) ? '' : S.t < HINGET ? 'The doors are not drilled: a hinge cup wants sheet of ' + HINGET + ' in or more.'
       : loose ? loose + (loose > 1 ? ' hinges' : ' hinge') + ' could not be placed clear of the dowels.' : '' };
@@ -1397,6 +1408,14 @@ function piece(p, tri, lin, open){
   for(const h of open ? [...p.holes, ...p.bores] : p.bores){
     const N = h.kind === 'CUP' ? 28 : 12, c = ring(h, h.s*0.012, (h.d || dowD())/2, N), m = [0,0,0]; m[h.a] = h.s;
     for(let i=1;i<N-1;i++) for(const q of [c[0],c[i],c[i+1]]) vert(q, m, -1, 1);
+  }
+  for(const h of p.rolls || []){             // the bearings, lying across the edge
+    const N = 12, a = ring(h, -3/16, ROLL/2), b = ring(h, 3/16, ROLL/2);
+    for(let i=0;i<N;i++){
+      const j = (i+1)%N, w = (i+0.5)/N*2*Math.PI, d = [0, Math.cos(w), Math.sin(w)];
+      for(const q of [a[i],a[j],b[j],a[i],b[j],b[i]]) vert(q, d, -1, 2);
+      if(i && i < N-1){ for(const q of [b[0],b[i],b[i+1]]) vert(q, [1,0,0], -1, 2); for(const q of [a[0],a[i],a[i+1]]) vert(q, [-1,0,0], -1, 2); }
+    }
   }
   if(!open) return;
   /* the dowel stays in the end it was glued into and stands proud by
@@ -2256,7 +2275,8 @@ function sheetSVG(){
   });
   s += text(M, H-36, J.big.length ? 'Marked ! is larger than the sheet and is not laid out. Solid: drilled from this face. Hollow: from the underside. Ticks: bored into the end.'
     : 'Solid: drilled from this face. Hollow: from the underside. Ticks: bored into the end.', 20, pal.dim);
-  if(J.hinges) s += text(M, H-64, J.hinges + ' concealed hinges for inset doors: 35 mm cup, plate on 5 mm holes 32 mm apart.', 20, pal.dim);
+  const bought = [J.rolls && J.rolls + ' bearings, 1/8 in, under the drawer sides.', J.hinges && J.hinges + ' concealed hinges for inset doors: 35 mm cup, plate on 5 mm holes 32 mm apart.'].filter(Boolean).join(' ');
+  if(bought) s += text(M, H-64, bought, 20, pal.dim);
   s += text(W-M, H-36, 'noahtaylor.co', 22, pal.faint, ' text-anchor="end"');
   return s + '</svg>';
 }
@@ -2460,7 +2480,7 @@ function syncPanel(){
     const n = h.n, r = REVEAL*2, d = S.t;
     $('h-cell').innerHTML = fronted(n)
       ? isDoor(n) ? 'Behind the door: ' + inch(n.cw) + ' × ' + inch(S.D-2*d) + ' × ' + inch(n.ch) + ' in.'
-      : 'Inside the drawer: ' + inch(n.cw-r-2*d) + ' × ' + inch(S.D-3*d-REVEAL) + ' × ' + inch(n.ch-r-(S.pull === 'gap' ? LIP : S.pull === 'corner' ? cornerR(n.cw-r, n.ch-r) : 0)-BOTUP-d) + ' in.'
+      : 'Inside the drawer: ' + inch(n.cw-r-2*d) + ' × ' + inch(S.D-3*d-REVEAL) + ' × ' + inch(n.ch-REVEAL-ROLL-(S.pull === 'gap' ? LIP : S.pull === 'corner' ? cornerR(n.cw-r, n.ch-r) : 0)-BOTUP-d) + ' in.'
       : 'Open, ' + inch(S.D - (S.back ? d : 0)) + ' in deep.';
     if(tooBig(n) && (tooTall(n) || (n.dr && !fronted(n))))
       $('h-cell').innerHTML += ' Too big for a door, which stops at ' + DOORW + ' in wide, or ' + SLIM + ' in if it is over ' + DOORH + ' in tall. Split it to close it.';
@@ -2485,6 +2505,7 @@ function syncPanel(){
     const area = J.flats.reduce((a,q) => a + q.U*q.V, 0), tot = J.sheets.length*stock().L*stock().W;
     const wideFit = (stock().W - 2*EDGE - GAP)/2;
     $('h-cut').innerHTML = J.sheets.length + (J.sheets.length === 1 ? ' sheet, ' : ' sheets, ') + (tot ? Math.round(area/tot*100) : 0) + '% used. ' + J.dowels + ' dowels, ' + dowMM() + ' × 30 mm.' +
+      (J.rolls ? ' ' + J.rolls + ' bearings, 1/8 in, under the drawer sides.' : '') +
       (J.hinges ? ' ' + J.hinges + ' concealed hinges, inset, 35 mm cup.' : '') +
       (J.unhung ? ' <b>' + J.unhung + '</b>' : '') +
       (stock().W === 48 && S.D > wideFit + 1e-6 ? ' At ' + inch(wideFit) + ' in deep or less, two panels fit across a sheet.' : '') +
