@@ -238,7 +238,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
       <canvas id="gl"></canvas>
       <svg id="ov"></svg>
       <div id="hint"></div>
-      <div id="tools"><div><button type="button" id="blow" aria-pressed="false" title="Draw the pieces apart (E)">Exploded view</button></div><div id="zoom"><button type="button" aria-label="Zoom out">−</button><button type="button" title="Fit to view (F)">Fit</button><button type="button" aria-label="Zoom in">+</button></div></div>
+      <div id="tools"><div><button type="button" id="ajar" aria-pressed="false" title="Open every drawer and door (O)">Open cabinet</button><button type="button" id="blow" aria-pressed="false" title="Draw the pieces apart (E)">Exploded view</button></div><div id="zoom"><button type="button" aria-label="Zoom out">−</button><button type="button" title="Fit to view (F)">Fit</button><button type="button" aria-label="Zoom in">+</button></div></div>
     </div>
   </div>
 
@@ -301,6 +301,12 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
    an inset door, bought and not drawn; what is drilled is the 35 mm cup
    in the door and the pair of holes for its plate in the panel beside.
 
+   INSIDE a chamber, behind its front, there can be another tree, and its
+   panels stop short of the front, so the front is still one piece. Behind
+   a door they are shelves and dividers, dowelled to the case. In a drawer
+   they stand on its bottom and divide it as seen from above, side to side
+   or front to back.
+
    One scene unit is one inch, because the design files are in inches.
    ══════════════════════════════════════════════════════════════════ */
 
@@ -324,6 +330,9 @@ const DOORW = 30, DOORH = 60;  // the biggest door; past either the chamber stan
 const SLIM = 24;               // unless it is no wider than this, and then it is as tall as it likes
 const BOTUP  = 3/8;            // the drawer's bottom sits this far up its sides
 const CWMIN = 4, CHMIN = 3;    // the smallest clear chamber
+const INMIN = 2.5;             // and the smallest compartment inside one
+const SETBACK = 1/4;           // how far behind a door the shelves inside it stop
+const LOWEST = 1.25;           // the lowest divider worth putting in a drawer
 const WMIN = 12, DMIN = 12, DMAX = 24, HMIN = 5;
 const FOOTMAX = 24;
 const PROP = 48;               // the widest deck the file leaves unpropped
@@ -386,6 +395,7 @@ const S = {
   W:41.25, D:18, H:18, foot:5.25, t:0.75,
   sheet:'4x8', back:true, pull:'corner',
   tree:null, sel:0, edge:null,       // a chamber in hand, or a panel between two
+  sub:0,                         // and the compartment inside the chamber, if one is
   apart:0,                       // the pieces drawn off one another
   face:null, plan:false, col:null,
   az:45*RAD, el:35.264*RAD, scale:60, tx:0, ty:0, tz:9
@@ -431,9 +441,15 @@ function say(t){
    Sizes are kept as weights, so stretching the case stretches the
    chambers with it, and nothing is ever let under its minimum.
    ══════════════════════════════════════════════════════════════════ */
-function minOf(n, ax){
-  if(!n.kids) return ax === 'x' ? CWMIN : CHMIN;
-  const m = n.kids.map(k => minOf(k, ax));
+function minOf(n, ax, bare){               // bare: never mind what is inside the chambers
+  if(!n.kids){
+    if(n.sub) return INMIN;
+    const m = ax === 'x' ? CWMIN : CHMIN;
+    if(!n.in || bare) return m;
+    if(ax === 'x') return Math.max(m, minOf(n.in, 'x') + 2*(REVEAL + S.t));
+    return isDrawer(n) ? m : Math.max(m, minOf(n.in, 'z'));
+  }
+  const m = n.kids.map(k => minOf(k, ax, bare));
   return n.dir === ax ? m.reduce((a,b) => a+b, 0) + (m.length-1)*S.t : Math.max(...m);
 }
 function share(avail, w, mins){
@@ -455,7 +471,15 @@ function walk(n, fn, parent, i){
   if(n.kids) n.kids.forEach((k, j) => walk(k, fn, n, j));
 }
 function leaves(){ const o = []; walk(S.tree, n => { if(!n.kids) o.push(n); }); return o; }
-function find(id){ let r = null; walk(S.tree, (n,p,i) => { if(n.id === id) r = { n, p, i }; }); return r; }
+/* a chamber or a split, wherever it is; host is the chamber it is inside */
+function find(id){
+  let r = null;
+  walk(S.tree, (n,p,i) => {
+    if(n.id === id) r = { n, p, i };
+    else if(n.in) walk(n.in, (k,q,j) => { if(k.id === id) r = { n:k, p:q, i:j, host:n }; });
+  });
+  return r;
+}
 
 const stock = () => SHEETS[S.sheet];
 /* the longest piece a sheet will give, and the case that makes */
@@ -474,7 +498,7 @@ const footMax = () => Math.min(FOOTMAX, S.H - 2*S.t - minOf(S.tree, 'z'));
    enough to say where every dowel goes, and both sets of holes come
    from the same dowels.
    ══════════════════════════════════════════════════════════════════ */
-let parts = [], cells = [], spans = 0;
+let parts = [], cells = [], subs = [], spans = 0;      // subs: the compartments inside
 const parted = (name, role, n, g, lo, hi, x) =>
   Object.assign({ name, role, n, g, lo, hi, holes:[], ends:[], bores:[], leaf:0, node:0, i:0, off:[0,0,0] }, x || {});
 /* the end of 'by' stands against a face of 'into' */
@@ -485,7 +509,18 @@ function join(into, by){
   const m = Math.min(INSET, len/4), n = Math.max(2, Math.ceil((len-2*m)/PITCH)+1);
   const both = into.role === 'div' || into.role === 'bottom', shift = s > 0 ? 0 : 0.5;
   const at = [];
-  for(let i=0;i<n;i++){
+  /* a divider inside a drawer can be too low for the grid, so what meets
+     it from its two sides takes every other place along a finer one */
+  if(into.role === 'in'){
+    const g = 0.45, e = 0.4, last = Math.floor((len - 2*e)/g + 1e-6), one = s > 0 || last < 1 ? 0 : 1;
+    const top = last - (last - one)%2, c = Math.max(1, Math.ceil((top-one)*g/PITCH));
+    for(let i=0;i<=c;i++){
+      const v = lo + e + g*(one + 2*Math.round((top-one)/2*i/c));
+      if(!at.length || v > at[at.length-1] + 0.5) at.push(v);
+    }
+    if(last < 1) at[0] = lo + (s > 0 ? e : len - e);
+  }
+  else for(let i=0;i<n;i++){
     let v = lo + m + (len-2*m)*i/(n-1);
     if(both){
       const o = -S.D/2*(k === 1) - S.W/2*(k === 0) + shift;      // counted from front, left, floor
@@ -531,7 +566,9 @@ function hang(F, by){
                 ...by.ends.map(q => taken(q.p, q.a, q.s, edgeDeep(), dowD())),
                 ...by.bores.map(q => taken(q.p, q.a, -q.s, q.deep, q.d))];
   const pair = z => [z - PLATE.gap/2, z + PLATE.gap/2].map(v => [x, y, v]);
-  const clear = z => pair(z).every(p => {
+  /* a shelf inside that meets the same panel wants the hinge clear of it */
+  const shelf = parts.filter(q => q.role === 'in' && q.leaf === F.leaf && q.n === 2 && Math.abs((s > 0 ? q.lo[0] : q.hi[0]) - x) < 1e-6);
+  const clear = z => shelf.every(q => z < q.lo[2]-1.1 || z > q.hi[2]+1.1) && pair(z).every(p => {
     const b = taken(p, 0, -s, PLATE.deep, PLATE.d);
     return full.every(q => [0,1,2].some(k => b.lo[k] > q.hi[k]+WEB || q.lo[k] > b.hi[k]+WEB));
   });
@@ -550,7 +587,7 @@ function hang(F, by){
 function build(){
   const { W, D, H, foot, t } = S;
   const x0 = -W/2, x1 = W/2, f = -D/2, b = D/2;
-  parts = []; cells = []; spans = 0;
+  parts = []; cells = []; subs = []; spans = 0;
   const hung = [];
   const add = p => { parts.push(p); return p; };
   const L = add(parted('Side', 'side', 0, 2, [x0,f,0], [x0+t,b,H]));
@@ -571,7 +608,9 @@ function build(){
     if(!n.kids){ chamber(n, ax0, ax1, az0, az1, bd); return; }
     const isX = n.dir === 'x', lo = isX ? ax0 : az0, len = isX ? n.cw : n.ch;
     const k = n.kids.length;
-    const sz = share(len - (k-1)*t, n.w, n.kids.map(c => minOf(c, n.dir)));
+    let least = n.kids.map(c => minOf(c, n.dir));
+    if(least.reduce((a,b) => a+b, 0) > len - (k-1)*t + 1e-6) least = n.kids.map(c => minOf(c, n.dir, true));
+    const sz = share(len - (k-1)*t, n.w, least);
     n.size = sz;
     /* the panels first, because each kid is bounded by two of them */
     const pan = []; let at = lo;
@@ -593,6 +632,37 @@ function build(){
       at += sz[i] + t;
     });
   };
+  /* What is inside a chamber, laid out over x and over v, which is up
+     behind a door and front to back in a drawer. y0 to y1 is the way
+     left over: from the front to the back, or up from the bottom. */
+  const inside = (host, box, x0, x1, v0, v1, y0, y1, bd) => {
+    host.tight = y1-y0 < LOWEST-1e-6 ? 'low' : minOf(host.in, 'x') > x1-x0+1e-6 || minOf(host.in, 'z') > v1-v0+1e-6 ? 'small' : '';
+    if(host.tight) return;
+    const lay = (n, a0, a1, b0, b1, bd) => {
+      n.cw = a1-a0; n.ch = b1-b0;
+      if(!n.kids){ subs.push({ n, host, box, x0:a0, x1:a1, v0:b0, v1:b1, y0, y1 }); return; }
+      const isX = n.dir === 'x', k = n.kids.length, pan = [];
+      const sz = n.size = share((isX ? n.cw : n.ch) - (k-1)*t, n.w, n.kids.map(c => minOf(c, n.dir)));
+      let at = isX ? a0 : b0;
+      const spot = (p0, p1, q0, q1) => box ? [[p0,q0,y0], [p1,q1,y1]] : [[p0,y0,q0], [p1,y1,q1]];
+      for(let i=0;i<k-1;i++){
+        at += sz[i];
+        const [lo, hi] = isX ? spot(at, at+t, b0, b1) : spot(a0, a1, at, at+t);
+        const p = add(parted(box ? 'Drawer divider' : isX ? 'Inside divider' : 'Inside shelf', 'in',
+          isX ? 0 : box ? 1 : 2, isX ? (box ? 1 : 2) : 0, lo, hi, { leaf:host.id, node:n.id, i, box }));
+        pan.push(p); at += t;
+        if(isX){ join(bd.B, p); join(bd.T, p); } else { join(bd.L, p); join(bd.R, p); }
+      }
+      at = isX ? a0 : b0;
+      n.kids.forEach((c, i) => {
+        const lp = pan[i-1], hp = pan[i];
+        if(isX) lay(c, at, at+sz[i], b0, b1, { L:lp||bd.L, R:hp||bd.R, B:bd.B, T:bd.T });
+        else    lay(c, a0, a1, at, at+sz[i], { L:bd.L, R:bd.R, B:lp||bd.B, T:hp||bd.T });
+        at += sz[i] + t;
+      });
+    };
+    lay(host.in, x0, x1, v0, v1, bd);
+  };
   const chamber = (n, cx0, cx1, cz0, cz1, bd) => {
     cells.push({ n, x0:cx0, x1:cx1, z0:cz0, z1:cz1 });
     spans = Math.max(spans, cx1-cx0);
@@ -602,6 +672,7 @@ function build(){
       const p = add(parted('Back','back', 1, 0, [cx0,b-t,cz0], [cx1,b,cz1], { leaf:n.id }));
       for(const k of ['L','R','B','T']) join(bd[k], p);
     }
+    if(n.in && !isDrawer(n)) inside(n, false, cx0, cx1, cz0, cz1, f + (fronted(n) ? t + SETBACK : 0), fronted(n) || S.back ? b-t : b, bd);
     if(!fronted(n)) return;
     const X = { leaf:n.id }, r = REVEAL, e = b - t - r;       // e: where the drawer stops
     if(isDoor(n)){
@@ -625,6 +696,8 @@ function build(){
     if(S.pull === 'scoop') F.dip = { ax:2, end:1, at:(a0+a1)/2, k:dipK(a1-a0, z1-z0) };
     for(const p of [s0,s1]){ join(F,p); join(K,p); }
     for(const p of [F,K,s0,s1]) join(p, bt);
+    /* the dividers stop a little under the rim, and under the scoop */
+    if(n.in) inside(n, true, a0+t, a1-t, f+t, e-t, z0+BOTUP+t, Math.min(s0.hi[2], F.dip ? z1 - DIP.D*F.dip.k : z1) - 1/4, { L:s0, R:s1, B:F, T:K });
   };
   place(S.tree, x0+t, x1-t, foot+t, H-t, { L, R, B, T });
   loose = 0;
@@ -657,6 +730,7 @@ const tooBig = n => n.cw - 2*REVEAL > (n.ch - 2*REVEAL > DOORH + 1e-6 ? SLIM : D
 /* whether a chamber has a front, as against whether one was asked for */
 const fronted = n => !!n.dr && !(doorish(n) && tooBig(n));
 const isDoor = n => fronted(n) && doorish(n);
+const isDrawer = n => fronted(n) && !doorish(n);           // a drawer
 const pullOf = n => isDoor(n) || !fronted(n) ? 0 : (n.o || 0)*runOf();
 /* a door turns a quarter about the front of the edge it is hung on */
 const swingOf = (n, x, y) => { const w = isDoor(n) && (n.o || 0)*Math.PI/2*(n.left ? -1 : 1); return w ? { x, y, c:Math.cos(w), s:Math.sin(w) } : null; };
@@ -672,6 +746,7 @@ function offsets(){
       const cx = q ? (q.x0+q.x1)/2 : c[0], cz = q ? (q.z0+q.z1)/2 : c[2];
       ox = cx*e*0.6; oz = cz*e*0.6;
       if(p.role === 'back') oy += S.D*0.6*e;
+      else if(p.role === 'in' && !p.box){ ox += (c[0]-cx)*0.35*e; oz += (c[2]-cz)*0.35*e; }
       else if(q){
         oy -= S.D*1.1*e;
         ox += (c[0]-cx)*0.35*e; oy += c[1]*0.5*e; oz += (c[2]-cz)*0.6*e;
@@ -688,9 +763,9 @@ const sel = () => { const h = S.sel && find(S.sel); return h && !h.n.kids ? h : 
 function splitSel(dir){
   const h = sel(); if(!h) return;
   if(leaves().length >= MAXCH){ say(MAXCH + ' chambers is the limit'); return; }
-  const { n, p, i } = h, have = dir === 'x' ? n.cw : n.ch, need = 2*(dir === 'x' ? CWMIN : CHMIN) + S.t;
+  const { n, p, i } = h, have = dir === 'x' ? n.cw : n.ch, need = minOf(n, dir) + (dir === 'x' ? CWMIN : CHMIN) + S.t;
   if(have < need - 1e-6){ say('That chamber is too small to split - it wants ' + inch(need) + ' in'); return; }
-  const half = (have - S.t)/2, twin = { ...leaf(n.dr), as:n.as };
+  const half = (have - S.t)/2, twin = { ...leaf(n.dr), as:n.as, o:n.o };
   if(p && p.dir === dir){
     hold(p); p.kids.splice(i+1, 0, twin); p.w.splice(i, 1, half, half);
   } else {
@@ -699,12 +774,43 @@ function splitSel(dir){
   }
   done(dir === 'x' ? 'Split vertical' : 'Split horizontal');
 }
+/* ── inside a chamber ── */
+const inner = () => ({ id:nid++, sub:1 });
+const sub = () => { const h = S.sub && find(S.sub); return h && h.host && !h.n.kids && h.host.id === S.sel ? h : null; };
+const afresh = n => n.kids ? { id:nid++, dir:n.dir, kids:n.kids.map(afresh), w:n.w.slice() } : inner();
+/* One more division. A compartment in hand is halved. With the chamber as
+   a whole in hand it goes right through: another one the same way, all of
+   them evened up, or one across each of what is there. */
+function splitIn(dir){
+  const h = sel(); if(!h) return;
+  const n = h.n, was = n.in && JSON.stringify(n.in), pick = sub();
+  const more = k => {
+    if(!k.kids){ k.kids = [inner(), inner()]; k.w = [1,1]; k.dir = dir; k.id = nid++; delete k.sub; }
+    else if(k.dir === dir){ k.kids.push(afresh(k.kids[k.kids.length-1])); k.w = k.kids.map(() => 1); }
+    else k.kids.forEach(more);
+  };
+  if(pick){
+    const { n:c, p, i } = pick, half = ((dir === 'x' ? c.cw : c.ch) - S.t)/2;
+    if(p.dir === dir){ hold(p); p.kids.splice(i+1, 0, inner()); p.w.splice(i, 1, half, half); }
+    else p.kids[i] = split(dir, [c, inner()]);
+  } else { if(!n.in) n.in = inner(); more(n.in); }
+  build();
+  if(n.tight){
+    const low = n.tight === 'low';
+    if(was) n.in = JSON.parse(was); else delete n.in;
+    build();
+    say(low ? 'That drawer is too shallow inside to divide' : 'No room for another - each side of it wants ' + INMIN + ' in');
+    return;
+  }
+  if(fronted(n)) send([n], 1);            // open, to see it
+  done((dir === 'x' ? 'Divider' : isDrawer(n) ? 'Cross divider' : 'Shelf') + ' inside');
+}
 /* the panel in hand; a chamber in hand always comes first */
 function edge(){
   const h = !S.sel && S.edge && find(S.edge.node);
   return h && h.n.kids && S.edge.i < h.n.kids.length-1 ? { n:h.n, i:S.edge.i } : null;
 }
-const edgeWord = n => n.dir === 'x' ? 'divider' : 'shelf';
+const edgeWord = n => { const h = find(n.id); return n.dir === 'x' || (h && h.host && isDrawer(h.host)) ? 'divider' : 'shelf'; };
 /* Two neighbours with the panel between them gone. Two plain chambers
    are one; a plain one is taken over by whatever divides the other; two
    divided the same way are joined level by level, so shelves run
@@ -740,7 +846,7 @@ function tooWide(){
 const NOTWIDE = 'That would make a drawer wider than ' + DRMAX + ' in';
 function takeEdge(){
   const e = edge();
-  const { n, i } = e, word = edgeWord(n);
+  const { n, i } = e, word = edgeWord(n), host = find(n.id).host;
   hold(n);
   walk(n, k => { if(k !== n) hold(k); });
   uneven = false;
@@ -749,11 +855,15 @@ function takeEdge(){
   n.kids.splice(i, 2, one);
   if(n.kids.length === 1) collapse(n);
   let q = one; while(q.kids) q = q.kids[0];
-  S.sel = q.id; S.edge = null;
+  S.sel = host ? host.id : q.id; S.sub = 0; S.edge = null;
   return (word[0].toUpperCase() + word.slice(1) + ' out' + (uneven ? ' - the two sides did not line up, so the busier layout stays' : ''));
 }
 function removeSel(){
-  const h = sel();
+  const h = sel(), c = sub();
+  if(c){                                   // a compartment goes into the one beside it
+    S.sel = 0; S.edge = { node:c.p.id, i:Math.max(0, c.i-1) };
+    takeEdge(); done('Compartment out'); return;
+  }
   if(!edge()){
     if(!h) return;
     if(!h.p){ say('The last chamber stays'); return; }
@@ -777,7 +887,7 @@ function takeSel(){
    same way as what it landed in is poured into it */
 function collapse(p){
   const only = p.kids[0], h = find(p.id);
-  if(!h.p){ S.tree = only; return; }
+  if(!h.p){ if(!h.host) S.tree = only; else if(only.kids) h.host.in = only; else delete h.host.in; return; }
   const g = h.p;
   if(only.kids && only.dir === g.dir){
     hold(g); hold(only);
@@ -811,7 +921,7 @@ function movePanel(node, i, first, exact){
 }
 function setDrawer(on){
   const h = sel(); if(!h) return;
-  h.n.dr = on; if(!on) h.n.o = 0;
+  h.n.dr = on; h.n.o = on && agape ? 1 : 0;
   if(on && !fronted(h.n)){ h.n.dr = true; done('Too big for a door - split it to close it'); return; }
   const word = doorish(h.n) ? 'Door' : 'Drawer';
   done(word + (on ? ' in' : ' out'));
@@ -820,11 +930,11 @@ function setDrawer(on){
    resized, short of a drawer grown too tall */
 function setFront(kind){
   const h = sel(); if(!h) return;
-  h.n.dr = true; h.n.as = kind; h.n.o = 0;
+  h.n.dr = true; h.n.as = kind; h.n.o = agape ? 1 : 0;
   done(kind === 'door' ? 'A door, whatever its size' : 'A drawer, up to ' + DRTALL + ' in tall');
 }
 function allDrawers(on){
-  for(const n of leaves()){ n.dr = on; if(!on) n.o = 0; }
+  for(const n of leaves()){ n.dr = on; if(!on) n.o = 0; else if(agape) n.o = 1; }
   done(on ? 'Fronts throughout' : 'No fronts');
 }
 function done(msg){
@@ -877,7 +987,7 @@ const DIMS = {
   foot:{ label:'Legs'   }
 };
 const range = k => k === 'W' ? [wMinNow(), wMax()] : k === 'H' ? [hMinNow(), hMax()]
-               : k === 'D' ? [DMIN, DMAX] : [0, Math.max(0, footMax())];
+               : k === 'D' ? [Math.min(S.D, Math.max(DMIN, ...leaves().filter(n => n.in && isDrawer(n) && !n.tight).map(n => minOf(n.in, 'z') + 3*S.t + REVEAL))), DMAX] : [0, Math.max(0, footMax())];
 function setDim(k, v){
   const [lo, hi] = range(k), q = Math.round(v*16)/16;
   S[k] = clamp(q, lo, hi);
@@ -892,7 +1002,8 @@ function setThick(v){
 /* whatever changed, the case still has to hold its chambers and still
    has to come out of the sheet */
 function settle(){
-  S.W = clamp(S.W, wMinNow(), Math.max(wMinNow(), wMax()));
+  const bare = Math.max(WMIN, minOf(S.tree, 'x', true) + 2*S.t), most = Math.max(bare, wMax());
+  S.W = clamp(S.W, Math.min(wMinNow(), most), most);
   S.H = Math.min(S.H, hMax());
   S.foot = clamp(S.foot, 0, Math.max(0, footMax()));
   S.H = Math.max(S.H, Math.min(hMinNow(), hMax()));
@@ -901,7 +1012,7 @@ function applyPreset(p){
   if(p[1] > wMax() || p[3] > hMax()) S.sheet = '5x10';
   S.t = 0.75;
   S.tree = p[5](); S.W = p[1]; S.D = p[2]; S.H = p[3]; S.foot = p[4];
-  S.sel = leaves()[0].id; S.name = p[0];
+  S.sel = leaves()[0].id; S.sub = 0; S.name = p[0];
   settle(); remake(); snap(); fitView(); sync();
   say(p[0] + ' · ' + p[1] + ' × ' + p[2] + ' × ' + p[3] + ' in');
 }
@@ -1351,7 +1462,7 @@ function bounds(){
   return { lo, hi };
 }
 let stale = true;                        // the mesh is behind the pieces
-function remake(){ build(); divideWide(); job = null; stale = true; dirty = true; }
+function remake(){ if(agape) for(const n of leaves()) if(n.dr && n.o == null) n.o = 1; build(); divideWide(); job = null; stale = true; dirty = true; }
 function repose(){ offsets(); stale = true; dirty = true; }
 /* All the shadows are a lot to draw again sixty times a second. While the
    piece is being moved a few are done each frame, the lamp's first and
@@ -1500,10 +1611,16 @@ function cast(sx, sy){
     if(!best || t < best.t - 1e-6){
       const x = r.o[0]+r.d[0]*t, z = r.o[2]+r.d[2]*t;
       const c = cells.find(q => !fronted(q.n) && x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
-      if(c) return { cell:c.n, t };
+      if(c) return { cell:c.n, t, at:[x, 0, z] };
     }
   }
+  if(best) best.at = r.o.map((v,k) => v + r.d[k]*best.t - best.p.off[k] + (k === best.ax ? best.s*0.1 : 0));   // just off the face, where the piece belongs
   return best;
+}
+/* the compartment of a chamber that a point is in */
+function subAt(id, q){
+  const c = subs.find(c => c.host.id === id && q[0] > c.x0 && q[0] < c.x1 && q[c.box ? 1 : 2] > c.v0 && q[c.box ? 1 : 2] < c.v1);
+  return c ? c.n.id : 0;
 }
 function pxPer(axis){
   const b = basis(), k = vh/A.scale, dot = a => a[0]*axis[0]+a[1]*axis[1]+a[2]*axis[2];
@@ -1577,7 +1694,7 @@ function goIso(){ S.face = null; S.plan = false; turnTo(45*RAD, 35.264*RAD); }
    ══════════════════════════════════════════════════════════════════ */
 let hist = [], hi = -1;
 const KEEP = ['W','D','H','foot','t','sheet','back','pull','col'];
-const pack = n => n.kids ? { id:n.id, dir:n.dir, w:n.w, kids:n.kids.map(pack) } : { id:n.id, dr:n.dr, as:n.as, lh:n.lh };
+const pack = n => n.kids ? { id:n.id, dir:n.dir, w:n.w, kids:n.kids.map(pack) } : { id:n.id, dr:n.dr, as:n.as, lh:n.lh, sub:n.sub, in:n.in && pack(n.in) };
 const stateNow = () => JSON.stringify([KEEP.map(k => S[k]), pack(S.tree)]);
 function snap(){
   const cut = settleWide(), s = stateNow();
@@ -1592,7 +1709,9 @@ function restore(i){
   if(i < 0 || i >= hist.length) return;
   const [v, tree] = JSON.parse(hist[i]), was = S.col;
   KEEP.forEach((k,j) => { S[k] = v[j]; });
+  const o = new Map(leaves().map(n => [n.id, n.o]));      // a front stays as open as it was
   S.tree = tree;
+  for(const n of leaves()) if(o.has(n.id)) n.o = o.get(n.id);
   if(S.sel && !sel()) S.sel = leaves()[0].id;
   if(was !== S.col && window.Finish) window.Finish.set(S.col);
   hi = i; remake(); reframe(); sync();
@@ -1607,9 +1726,17 @@ const redo = () => { if(hi < hist.length-1){ restore(hi+1); say('Redo'); } };
    A press that does not travel picks the chamber, or squares the view
    up to whatever was pressed.
    ══════════════════════════════════════════════════════════════════ */
-let shutting = null;                     // the drawers on their way in, by chamber
+const going = new Map();                 // the fronts on their way in or out, and which
+let agape = false;                       // whether the whole cabinet was asked to stand open
+const send = (list, to) => { for(const n of list) if(n.dr && (n.o || 0) !== to) going.set(n.id, to); };
+function openAll(){
+  agape = !agape; press($('ajar'), agape);
+  send(leaves(), agape ? 1 : 0);
+}
 let drag = null, dragging = false, spaceDown = false, tap = { id:0, t:0 };
 const headOn = ax => { const b = basis(); return Math.abs(b.fwd[ax]) >= 0.9; };
+/* the edge of a panel that shows from the front, or from over a drawer */
+const rim = h => (h.p.role === 'div' || h.p.role === 'in') && h.ax === (h.p.box ? 2 : 1);
 function grabAt(sx, sy){
   let h = cast(sx, sy);
   if(!h) return null;
@@ -1617,15 +1744,24 @@ function grabAt(sx, sy){
      pixels either side */
   if(h.cell || h.p.leaf) for(const [x,y] of [[-4,0],[4,0],[0,-4],[0,4]]){
     const k = cast(sx+x, sy+y);
-    if(k && k.p && k.p.role === 'div' && k.ax === 1){ h = k; break; }
+    if(k && k.p && rim(k)){ h = k; break; }
   }
-  if(h.cell) return { leaf:h.cell.id };
+  if(h.cell) return { leaf:h.cell.id, sub:subAt(h.cell.id, h.at) };
   const p = h.p, faceKey = h.ax === 0 ? (h.s > 0 ? 'R' : 'L') : h.ax === 1 ? (h.s > 0 ? 'B' : 'F') : null;
   const g = { faceKey, leaf:p.leaf, part:p };
   const pull = (kind, ax, s, x) => headOn(ax) ? g
     : Object.assign(g, { pull:true, kind, axis:[0,1,2].map(k => k === ax ? s : 0) }, x);
-  if(p.role === 'div') g.edge = { node:p.node, i:p.i };
+  if(p.role === 'div' || p.role === 'in') g.edge = { node:p.node, i:p.i };
+  if(p.role === 'in') g.leaf = 0;
   if(S.apart > 0.01) return g;
+  if(p.leaf && p.role !== 'front' && p.role !== 'in') g.sub = subAt(p.leaf, h.at);
+  /* any face of a compartment will do to pick it, short of an edge */
+  if(!rim(h)){
+    const q = h.at, c = p.box ? null : subs.find(c => !c.box && q[0] > c.x0 && q[0] < c.x1 && q[1] > c.y0 && q[1] < c.y1 && q[2] > c.v0 && q[2] < c.v1);
+    if(c){ g.leaf = c.host.id; g.sub = c.n.id; }
+    else if(p.box && subAt(p.leaf, q)){ g.sub = subAt(p.leaf, q); g.leaf = p.leaf; }
+  }
+  if(p.role === 'in') return pull('panel', p.n, 1, { node:p.node, i:p.i });
   if(p.leaf) return p.role === 'back' ? g : pull('open', 1, -1);
   if(p.role === 'div') return pull('panel', p.n, 1, { node:p.node, i:p.i });
   if(h.ax === 1 && !headOn(1)) return pull('dim', 1, h.s, { key:'D', gain:2 });
@@ -1670,7 +1806,7 @@ viewEl.addEventListener('pointerdown', e => {
   viewEl.setPointerCapture(e.pointerId);
   drag = { kind:'orbit', sx:e.clientX, sy:e.clientY, az:S.az, el:S.el, moved:0, g };
   if(g && g.pull){
-    if(g.kind === 'open' && shutting) shutting.delete(g.leaf);   // caught on its way
+    if(g.kind === 'open') going.delete(g.leaf);   // caught on its way
     drag.kind = g.kind; drag.pp = pxPer(g.axis);
     if(g.kind === 'dim') drag.v0 = S[g.key];
     if(g.kind === 'open') drag.v0 = find(g.leaf).n.o || 0;
@@ -1728,13 +1864,13 @@ function haul(){
    runs the same way, or in the middle of its own gap. 'want' is the room
    before it, and px how many pixels an inch is. Hold Alt to go free. */
 function catchAt(n, i, want, px){
-  const own = parts.find(p => p.role === 'div' && p.node === n.id && p.i === i);
+  const own = parts.find(p => (p.role === 'div' || p.role === 'in') && p.node === n.id && p.i === i);
   if(!own || !n.size || px < 0.5) return null;
   const a = own.n, start = own.lo[a] - n.size[i], sum = n.size[i] + n.size[i+1];
   const lo = minOf(n.kids[i], n.dir), hi = sum - minOf(n.kids[i+1], n.dir), moving = new Set();
   for(const k of [n.kids[i], n.kids[i+1]]) walk(k, q => moving.add(q.id));     // these move with it
   const at = [{ v:sum/2, mid:true }];
-  for(const p of parts) if(p !== own && p.n === a && (p.role === 'leg' || (p.role === 'div' && !moving.has(p.node))))
+  for(const p of parts) if(p !== own && p.n === a && (p.role === 'leg' || ((p.role === 'div' || p.role === 'in') && !moving.has(p.node) && !moving.has(p.leaf))))
     at.push({ v:p.lo[a] - start, line:true });
   let best = null;
   for(const c of at){
@@ -1749,13 +1885,13 @@ function catchAt(n, i, want, px){
 }
 /* the lines that say what it has caught on */
 function guides(){
-  const c = drag && drag.caught, own = c && parts.find(p => p.role === 'div' && p.node === c.node && p.i === c.i);
-  if(!own) return '';
+  const c = drag && drag.caught, own = c && parts.find(p => (p.role === 'div' || p.role === 'in') && p.node === c.node && p.i === c.i);
+  if(!own || own.box) return '';
   const a = own.n, b = 2 - a, y = basis().fwd[1] > 0 ? -S.D/2 : S.D/2, z = own.lo[a] + S.t/2;
   const pt = (u, v) => { const q = [0, y, 0]; q[a] = u; q[b] = v; return project(q).map(k => k.toFixed(1)).join(' '); };
   let d = '';
   if(c.line){
-    const row = parts.filter(p => p.n === a && (p.role === 'div' || p.role === 'leg') && Math.abs(p.lo[a] - own.lo[a]) < 1e-3);
+    const row = parts.filter(p => p.n === a && (p.role === 'div' || p.role === 'in' && !p.box || p.role === 'leg') && Math.abs(p.lo[a] - own.lo[a]) < 1e-3);
     d += 'M' + pt(z, Math.min(...row.map(p => p.lo[b])) - 2) + 'L' + pt(z, Math.max(...row.map(p => p.hi[b])) + 2);
   }
   if(c.mid){                               // the two halves, measured
@@ -1774,13 +1910,13 @@ function drop(){
       const g = d.g;
       if(g && g.leaf){
         const now = performance.now();
-        S.sel = g.leaf;
+        S.sel = g.leaf; S.sub = g.sub || 0;
         if(tap.id === g.leaf && now - tap.t < 380){ tap.id = 0; setDrawer(!fronted(find(g.leaf).n)); }
         else tap = { id:g.leaf, t:now };
       }
-      else if(g && g.edge){ S.sel = 0; S.edge = g.edge; }
+      else if(g && g.edge){ S.sel = S.sub = 0; S.edge = g.edge; }
       else if(g){ if(g.faceKey) goFace(g.faceKey); else goPlan(); }
-      else { S.sel = 0; S.edge = null; shutting = new Set(leaves().map(n => n.id)); }   // off the object: let go, and shut the drawers
+      else { S.sel = S.sub = 0; S.edge = null; }   // off the object: let go
     }
     else if(d.kind === 'dim' || d.kind === 'panel'){ snap(); reframe(); sync(); }
   }
@@ -1816,17 +1952,23 @@ let guided = '';
 function overlay(){
   const gd = guides();
   if(gd !== guided){ guided = gd; for(const g of guideEl.children) g.setAttribute('d', gd || 'M0 0'); guideEl.setAttribute('visibility', gd ? 'visible' : 'hidden'); }
-  let q = null;
-  const c = cells.find(k => k.n.id === S.sel), e = edge(), way = basis().fwd[1];
-  if(S.apart > 0.01 || Math.abs(way) < 0.02) q = null;
-  else if(c && way > 0) q = [c.x0, c.x1, c.z0, c.z1, -S.D/2 - (c.n.dr ? pullOf(c.n) : 0)];
-  else if(e){                              // a panel, by whichever end of it faces us
-    const p = parts.find(k => k.role === 'div' && k.node === e.n.id && k.i === e.i);
-    q = [p.lo[0], p.hi[0], p.lo[2], p.hi[2], way > 0 ? -S.D/2 : S.D/2];
+  let q = null;                            // four corners, in the round
+  const c = cells.find(k => k.n.id === S.sel), e = edge(), fwd = basis().fwd, way = fwd[1], d = sub() && subs.find(k => k.n.id === S.sub);
+  const up = (x0, x1, z0, z1, y) => Math.abs(way) < 0.02 ? null : [[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]];
+  const flatOn = (x0, x1, y0, y1, z) => Math.abs(fwd[2]) < 0.02 ? null : [[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z]];
+  let turn = null;
+  if(S.apart > 0.01) q = null;
+  else if(d) q = d.box ? flatOn(d.x0, d.x1, d.v0 - pullOf(d.host), d.v1 - pullOf(d.host), d.y1) : way > 0 ? up(d.x0, d.x1, d.v0, d.v1, d.y0) : null;
+  else if(c && way > 0){
+    q = up(c.x0, c.x1, c.z0, c.z1, -S.D/2 - (c.n.dr ? pullOf(c.n) : 0));
+    turn = swingOf(c.n, c.n.left ? c.x0 + REVEAL : c.x1 - REVEAL, -S.D/2);
   }
-  const turn = c && swingOf(c.n, c.n.left ? c.x0 + REVEAL : c.x1 - REVEAL, -S.D/2);
-  const pts = q ? [[q[0],q[2]],[q[1],q[2]],[q[1],q[3]],[q[0],q[3]]]
-    .map(a => project(turn ? swung(turn, [a[0],q[4],a[1]]) : [a[0],q[4],a[1]]).map(v => v.toFixed(1)).join(',')).join(' ') : '';
+  else if(e){                              // a panel, by whichever end of it faces us
+    const p = parts.find(k => (k.role === 'div' || k.role === 'in') && k.node === e.n.id && k.i === e.i);
+    if(p) q = p.box ? flatOn(p.lo[0], p.hi[0], p.lo[1]+p.off[1], p.hi[1]+p.off[1], p.hi[2])
+      : up(p.lo[0], p.hi[0], p.lo[2], p.hi[2], way > 0 ? p.lo[1] : p.hi[1]);
+  }
+  const pts = q ? q.map(a => project(turn ? swung(turn, a) : a).map(v => v.toFixed(1)).join(',')).join(' ') : '';
   markEl.classList.toggle('edge', !c);
   if(pts === marked) return;
   marked = pts;
@@ -2057,7 +2199,7 @@ function sheetSVG(){
     'fill="' + fill + '" stroke="' + pal.line + '" stroke-width="1.4"');
   for(const p of parts) if(p.role === 'back') s += face(p.lo, p.hi, pal.end);
   for(const p of parts) if(['side','leg'].includes(p.role)) s += face(p.lo, p.hi, pal.side);
-  for(const p of parts) if(['top','bottom','div'].includes(p.role)) s += face(p.lo, p.hi, pal.side);
+  for(const p of parts) if(['top','bottom','div','in'].includes(p.role)) s += face(p.lo, p.hi, pal.side);
   for(const p of parts) if(p.role === 'front'){
     const q = { U:p.hi[0]-p.lo[0], V:p.hi[2]-p.lo[2], ...pulled(p, 0, 2) };
     s += '<path d="' + trace(q, u => ex(p.lo[0]+u).toFixed(2), v => ez(p.lo[2]+v).toFixed(2), k) + '" fill="' + pal.part + '" stroke="' + pal.line + '" stroke-width="1.4"/>';
@@ -2217,6 +2359,14 @@ function buildPanel(){
   cutBtn('b-x', 'Split vertical', 'M8 2.5v11', () => splitSel('x'), 'An upright divider: two chambers side by side (V)');
   cutBtn('b-z', 'Split horizontal', 'M1.5 8h13', () => splitSel('z'), 'A level shelf: two chambers one over the other (H)');
   sc.appendChild(g1);
+  const g4 = el('div'); g4.style.margin = '0 0 4px';
+  const inBtn = (id, word, d, dir, tip) => {
+    const b = button(g4, '', () => splitIn(dir), tip); b.id = id; b.classList.add('cut'); b.style.cssText = 'width:100%;margin-bottom:4px';
+    b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1.5h14v13H1zM3.8 4.3h8.4v7.4H3.8z' + d + '"/></svg>' + word;
+  };
+  inBtn('b-ix', 'Split inside vertical', 'M8 4.3v7.4', 'x', 'An upright divider behind the front, which stays in one piece. In a drawer it runs front to back (Shift V)');
+  inBtn('b-iz', 'Split inside horizontal', 'M3.8 8h8.4', 'z', 'A shelf behind the front, which stays in one piece. In a drawer, a divider from side to side (Shift H)');
+  sc.appendChild(g4);
   const g3 = el('div','grid2'); g3.style.margin = '0 0 7px';
   button(g3, 'Remove chamber', removeSel, 'Take out what is picked (Delete)').id = 'b-rm';
   sc.appendChild(g3);
@@ -2243,7 +2393,7 @@ function buildPanel(){
   const s2 = sect('View');
   seg(s2, 'view', '', [['Iso','iso',goIso],['Front','F',() => goFace('F')],['End','R',() => goFace('R')],['Plan','plan',goPlan]]);
   const lr = el('div','row'); lr.style.margin = '6px 0 0'; lr.appendChild(el('label',null,'Fronts open')); s2.appendChild(lr);
-  const so = slider(s2, 'open', 'Fronts open', v => { shutting = null; for(const n of leaves()) if(n.dr) n.o = v; repose(); reframe(); });
+  const so = slider(s2, 'open', 'Fronts open', v => { going.clear(); agape = v > 0.5; press($('ajar'), agape); for(const n of leaves()) if(n.dr) n.o = v; repose(); reframe(); });
   so.min = 0; so.max = 1; so.value = 0;
 
   const sf = sect('Finish'), swg = el('div','swg'); swg.id = 'swatches';
@@ -2284,17 +2434,17 @@ function syncPanel(){
   put('t', trim(S.t));
   const g = gridNow(); put('gx', g ? g[0] : ''); put('gz', g ? g[1] : '');
   const h = sel();
-  for(const b of [$('b-x'), $('b-z'), ...$('seg-dr').children]) b.disabled = !h;
+  for(const b of [$('b-x'), $('b-z'), $('b-ix'), $('b-iz'), ...$('seg-dr').children]) b.disabled = !h;
   pick('dr', !h ? null : !fronted(h.n) ? 'open' : isDoor(h.n) ? 'door' : 'drawer');
   const eg = edge();
-  const can = eg || (h && h.p), wide = can && !dragging && tooWide();
+  const sb = sub(), can = eg || sb || (h && h.p), wide = can && !sb && !dragging && tooWide();
   $('b-rm').disabled = !can || wide;
-  $('b-rm').textContent = eg ? 'Remove ' + edgeWord(eg.n) : 'Remove chamber';
+  $('b-rm').textContent = eg ? 'Remove ' + edgeWord(eg.n) : sb ? 'Remove compartment' : 'Remove chamber';
   const all = leaves(), dr = all.filter(n => n.dr).length;
   pick('all', dr === all.length ? true : dr === 0 ? false : null);
   pick('pull', S.pull); pick('back', S.back); pick('sheet', S.sheet);
   pick('view', S.plan ? 'plan' : S.face || (atIso() ? 'iso' : null));
-  const shape = n => n.kids ? n.dir + '(' + n.kids.map(shape).join() + ')' : n.dr ? 'd' : 'o';
+  const shape = n => n.kids ? n.dir + '(' + n.kids.map(shape).join() + ')' : (n.dr ? 'd' : 'o') + (n.in ? '+' : '');
   [...$('presets').children].forEach((b,i) => {
     const p = PRESETS[i];
     let on = Math.abs(S.W-p[1]) + Math.abs(S.D-p[2]) + Math.abs(S.H-p[3]) + Math.abs(S.foot-p[4]) < 0.01;
@@ -2313,9 +2463,12 @@ function syncPanel(){
       $('h-cell').innerHTML += ' Too big for a door, which stops at ' + DOORW + ' in wide, or ' + SLIM + ' in if it is over ' + DOORH + ' in tall. Split it to close it.';
     else if(n.dr && tooTall(n)) $('h-cell').innerHTML += ' Over ' + DRTALL + ' in tall is always a door.';
     else if(isDoor(n) && !n.as && n.ch <= n.cw + 1e-6) $('h-cell').innerHTML += ' More than ' + DRHIGH + ' in off the floor, a front is a door.';
+    if(sb && !n.tight) $('h-cell').innerHTML = 'This compartment: ' + inch(sb.n.cw) + ' wide × ' + inch(sb.n.ch) + (isDrawer(n) ? ' front to back.' : ' high.');
+    else if(n.in && n.tight) $('h-cell').innerHTML += n.tight === 'low' ? ' <b>Too shallow for its dividers, so they are left out.</b>' : ' <b>Too small now for what is inside, so that is left out.</b>';
+    else if(n.in) $('h-cell').innerHTML += ' In ' + subs.filter(c => c.host.id === n.id).length + ' compartments.';
     if(wide) $('h-cell').innerHTML += ' It stays: without it a drawer would be wider than ' + DRMAX + ' in.';
   }
-  else $('h-cell').textContent = eg ? 'A ' + edgeWord(eg.n) + (wide ? '. It stays: without it a drawer would be wider than ' + DRMAX + ' in.' : '. Remove it and the chambers either side become one.')
+  else $('h-cell').textContent = eg ? 'A ' + edgeWord(eg.n) + (wide ? '. It stays: without it a drawer would be wider than ' + DRMAX + ' in.' : '. Remove it and the ' + (find(eg.n.id).host ? 'compartments' : 'chambers') + ' either side become one.')
     : 'Nothing picked. Click a chamber, or a panel between two.';
   $('h-size').innerHTML = mm(S.W) + ' × ' + mm(S.D) + ' × ' + mm(S.H) + ' mm. The longest unsupported span is ' + inch(spans) + ' in' +
     (spans > 36 ? ' - long for ' + trim(S.t) + ' in sheet under a heavy load. Split it to stiffen it.' : '.');
@@ -2343,7 +2496,7 @@ function syncPanel(){
 function setHint(){
   $('hint').textContent = glErr ? 'The view could not be built here: ' + glErr
     : innerWidth <= 880 ? 'Tap a chamber or panel to pick it, off it to let go — pull a drawer to open it — drag to turn.'
-    : 'Click a chamber or a panel to pick it, off the object to let go and shut everything, twice to put a front in or take it out. Pull a front to open it, a panel to move it (Alt to stop it catching), a side or the top to resize.';
+    : 'Click a chamber or a panel to pick it, off the object to let go, twice to put a front in or take it out. Pull a front to open it, a panel to move it (Alt to stop it catching), a side or the top to resize.';
 }
 function sync(){
   syncOpts();
@@ -2353,17 +2506,19 @@ function sync(){
   $('st-view').textContent = S.plan ? 'PLAN' : S.face ? FACES[S.face].name + ' ELEVATION' : atIso() ? 'ISOMETRIC' : 'FREE';
   syncPanel();
 }
-/* one step of the drawers going home */
-function shut(dt){
-  let left = false;
-  for(const n of leaves()) if(n.o && shutting.has(n.id)){
-    n.o = n.o < 0.01 ? 0 : n.o*Math.exp(-dt/0.09);
-    left = true;
+/* one step of the fronts on their way */
+function glide(dt){
+  const near = matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 0.01;
+  for(const n of leaves()){
+    const to = going.get(n.id); if(to == null) continue;
+    n.o = to + ((n.o || 0) - to)*Math.exp(-dt/0.09);
+    if(!n.dr || Math.abs(n.o - to) < near){ n.o = n.dr ? to : 0; going.delete(n.id); }
   }
-  if(left){ repose(); return; }
-  shutting = null;
-  $('s-open').value = 0;
-  if(!leaves().some(n => n.o)) reframe();
+  const all = leaves(), ids = new Set(all.map(n => n.id));
+  for(const id of [...going.keys()]) if(!ids.has(id)) going.delete(id);
+  const f = all.filter(fronted);
+  $('s-open').value = f.length ? f.reduce((a,n) => a + (n.o || 0), 0)/f.length : 0;
+  repose(); reframe();
 }
 /* the exploded view, on or off, and one step of the way there */
 let blown = false;
@@ -2392,7 +2547,7 @@ function frame(t){
   const tau = orbit ? 0.02 : 0.12, near = hand ? handTau : 0.05;
   A.az = ease(A.az, S.az, dt, tau); A.el = ease(A.el, S.el, dt, tau);
   for(const k of ['scale','tx','ty','tz']) A[k] = near ? ease(A[k], S[k], dt, near) : S[k];
-  if(shutting) shut(Math.max(dt, gone));     // by the clock, however slow the frames
+  if(going.size) glide(Math.max(dt, gone));     // by the clock, however slow the frames
   if(S.apart !== (blown ? 1 : 0)) blast(Math.max(dt, gone));
   try{ draw(); rulers(); overlay(); }
   catch(err){ if(!frame.cried){ frame.cried = true; console.error(err); say('Something went wrong drawing that frame'); } }
@@ -2419,9 +2574,10 @@ addEventListener('keydown', e => {
   else if(k === '-') zoomAt(1.3, vw/2, vh/2);
   else if(k === 'p') goPlan();
   else if(k === 'e') blow();
+  else if(k === 'o') openAll();
   else if(k === 'd'){ const h = sel(); if(h) setDrawer(!fronted(h.n)); }
-  else if(k === 'v') splitSel('x');
-  else if(k === 'h') splitSel('z');
+  else if(k === 'v') (e.shiftKey ? splitIn : splitSel)('x');
+  else if(k === 'h') (e.shiftKey ? splitIn : splitSel)('z');
   else if(k === 'delete' || k === 'backspace'){ e.preventDefault(); removeSel(); }
   else if(k === 'escape') goIso();
 });
@@ -2440,7 +2596,7 @@ new ResizeObserver(() => { resize(); if(!userFramed) fitView(); }).observe(viewE
 const zb = $('zoom');
 $('tools').addEventListener('pointerdown', e => e.stopPropagation());
 $('tools').addEventListener('dblclick', e => e.stopPropagation());
-$('blow').onclick = blow;
+$('blow').onclick = blow; $('ajar').onclick = openAll;
 zb.children[0].onclick = () => zoomAt(1.3, vw/2, vh/2);
 zb.children[1].onclick = () => fitView();
 zb.children[2].onclick = () => zoomAt(1/1.3, vw/2, vh/2);
