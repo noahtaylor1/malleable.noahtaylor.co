@@ -361,9 +361,9 @@ const col = (n, dr) => n > 1 ? split('z', Array.from({length:n}, () => leaf(dr))
 const PRESETS = [
   ['Stock',    41.25, 18, 18, 5.25,  () => split('x', [leaf(), leaf()], [25.5, 13.5])],
   ['Wide',     48,    24, 24, 11.25, () => leaf()],
-  /* Fibonacci both ways: 2, 3 and 5 drawers high by 13, 8 and 5 wide, so
-     every drawer is near enough the same shape, a golden step smaller each time */
-  ['Credenza', 72,    18, 30, 6,     () => split('x', [col(2), col(3), col(5)], [13, 8, 5])],
+  /* the Fibonacci spiral, at the size of Stock: 21, then 13 over 8, then 5.
+     The 3, 2 and 1s would go over the 5, but come out too low for a drawer */
+  ['Credenza', 41.25, 18, 18, 5.25,  () => split('x', [leaf(), split('z', [split('x', [leaf(), leaf()], [5, 8]), leaf()], [8, 13])], [21, 13])],
   ['Media',    84,    18, 22, 6,     () => split('x', [col(2), leaf(false), col(2)], [20, 36, 20])],
   ['Dresser',  60,    20, 36, 4,     () => split('z', [row(2), row(2), row(3)], [11.5, 10, 7.5])],
   ['Wardrobe', 48,    23.5, 84, 3,   () => split('z', [row(2), row(2), leaf(false)], [10.5, 56, 11.5])],
