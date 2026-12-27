@@ -137,6 +137,8 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
 #tools>div{display:flex;background:var(--chrome);border:1px solid var(--rule);border-radius:2px}
 #tools button{min-width:30px;height:28px;padding:0 8px;background:none;border:0;border-right:1px solid var(--rule);
   font-size:12px;font-weight:500;cursor:pointer}
+#tools button{white-space:nowrap}
+@media (max-width:420px){#tools{gap:4px}#tools button{padding:0 6px;font-size:11px;min-width:26px}}
 #tools button:last-child{border-right:0}
 #tools button:hover,#tools button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
 #tools button:focus-visible{outline:1.5px solid var(--ink);outline-offset:1px}
@@ -238,7 +240,7 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
       <canvas id="gl"></canvas>
       <svg id="ov"></svg>
       <div id="hint"></div>
-      <div id="tools"><div><button type="button" id="ajar" aria-pressed="false" title="Every drawer and door open, and kept open while you work inside (O)">Open cabinet</button><button type="button" id="blow" aria-pressed="false" title="Draw the pieces apart (E)">Exploded view</button></div><div id="zoom"><button type="button" aria-label="Zoom out">−</button><button type="button" title="Fit to view (F)">Fit</button><button type="button" aria-label="Zoom in">+</button></div></div>
+      <div id="tools"><div><button type="button" id="ajar" aria-pressed="false" title="Every drawer and door open, and kept open while you work inside (O)">Open cabinet</button><button type="button" id="blow" aria-pressed="false" title="Draw the pieces apart (E)">Exploded view</button></div><div id="zoom"><button type="button" aria-label="Zoom out">−</button><button type="button" title="Back to the angle and size it opened at (Esc)">Reset view</button><button type="button" aria-label="Zoom in">+</button></div></div>
     </div>
   </div>
 
@@ -2599,7 +2601,7 @@ $('tools').addEventListener('pointerdown', e => e.stopPropagation());
 $('tools').addEventListener('dblclick', e => e.stopPropagation());
 $('blow').onclick = blow; $('ajar').onclick = openAll;
 zb.children[0].onclick = () => zoomAt(1.3, vw/2, vh/2);
-zb.children[1].onclick = () => fitView();
+zb.children[1].onclick = goIso;
 zb.children[2].onclick = () => zoomAt(1/1.3, vw/2, vh/2);
 
 /* ══════════════════════════════════════════════════════════════════
