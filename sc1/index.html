@@ -738,7 +738,11 @@ const runOf  = () => (S.D - S.t*3)*0.82;               // how far one comes out
    taller than it is wide or too high up to look down into */
 const tooTall = n => n.ch - 2*REVEAL > DRTALL + 1e-6;
 const tooHigh = n => n.top - REVEAL > DRHIGH + 1e-6;
-const doorish = n => tooTall(n) ? true : n.as ? n.as === 'door' : n.ch > n.cw + 1e-6 || tooHigh(n);
+const byShape = n => n.ch > n.cw + 1e-6 || tooHigh(n);
+/* a door picked by hand is picked for a chamber about that tall (dh): cut
+   into rows, or squeezed by more than a quarter, it goes by its shape again */
+const pickedDoor = n => n.as === 'door' && n.ch > 0.75*(n.dh || 0);
+const doorish = n => tooTall(n) || (n.as === 'drawer' ? false : pickedDoor(n) || byShape(n));
 const tooBig = n => n.cw - 2*REVEAL > (n.ch - 2*REVEAL > DOORH + 1e-6 ? SLIM : DOORW) + 1e-6;
 /* whether a chamber has a front, as against whether one was asked for */
 const fronted = n => !!n.dr && !(doorish(n) && tooBig(n));
@@ -778,7 +782,7 @@ function splitSel(dir){
   if(leaves().length >= MAXCH){ say(MAXCH + ' chambers is the limit'); return; }
   const { n, p, i } = h, have = dir === 'x' ? n.cw : n.ch, need = minOf(n, dir) + (dir === 'x' ? CWMIN : CHMIN) + S.t;
   if(have < need - 1e-6){ say('That chamber is too small to split - it wants ' + inch(need) + ' in'); return; }
-  const half = (have - S.t)/2, twin = { ...leaf(n.dr), as:n.as, o:n.o };
+  const half = (have - S.t)/2, twin = { ...leaf(n.dr), as:n.as, dh:n.dh, o:n.o };
   if(p && p.dir === dir){
     hold(p); p.kids.splice(i+1, 0, twin); p.w.splice(i, 1, half, half);
   } else {
@@ -939,12 +943,14 @@ function setDrawer(on){
   const word = doorish(h.n) ? 'Door' : 'Drawer';
   done(word + (on ? ' in' : ' out'));
 }
-/* a front of a given kind, asked for: it stays that kind as it is
-   resized, short of a drawer grown too tall */
+/* a front of a given kind, asked for: a drawer stays one as it is
+   resized, until it grows too tall, and a door until it is cut down. One
+   that would be a door anyway is left to go by its shape */
 function setFront(kind){
   const h = sel(); if(!h) return;
-  h.n.dr = true; h.n.as = kind; h.n.o = agape ? 1 : 0;
-  done(kind === 'door' ? 'A door, whatever its size' : 'A drawer, up to ' + DRTALL + ' in tall');
+  h.n.dr = true; h.n.as = kind === 'door' && (tooTall(h.n) || byShape(h.n)) ? undefined : kind;
+  h.n.dh = h.n.as === 'door' ? h.n.ch : undefined; h.n.o = agape ? 1 : 0;
+  done(kind === 'door' ? 'A door' : 'A drawer, up to ' + DRTALL + ' in tall');
 }
 function allDrawers(on){
   for(const n of leaves()){ n.dr = on; if(!on) n.o = 0; else if(agape) n.o = 1; }
@@ -975,7 +981,7 @@ function divideWide(){
     const k = doorish({ ...one, cw:n.cw, ch:n.ch }) ? 1 : Math.ceil((n.cw + S.t)/(room + S.t) - 1e-6);
     if(k === (n.auto ? n.kids.length : 1)) continue;
     if(k < 2){ swap(p, i, one); continue; }
-    const s = split('x', [one, ...Array.from({length:k-1}, () => ({ ...leaf(true), as:one.as }))]);
+    const s = split('x', [one, ...Array.from({length:k-1}, () => ({ ...leaf(true), as:one.as, dh:one.dh }))]);
     s.auto = true; for(const q of s.kids) q.o = one.o;
     swap(p, i, s);
   }
@@ -1716,7 +1722,7 @@ function goIso(){ S.face = null; S.plan = false; turnTo(45*RAD, 35.264*RAD); }
    ══════════════════════════════════════════════════════════════════ */
 let hist = [], hi = -1;
 const KEEP = ['W','D','H','foot','t','sheet','back','pull','col'];
-const pack = n => n.kids ? { id:n.id, dir:n.dir, w:n.w, kids:n.kids.map(pack) } : { id:n.id, dr:n.dr, as:n.as, lh:n.lh, sub:n.sub, in:n.in && pack(n.in) };
+const pack = n => n.kids ? { id:n.id, dir:n.dir, w:n.w, kids:n.kids.map(pack) } : { id:n.id, dr:n.dr, as:n.as, dh:n.dh, lh:n.lh, sub:n.sub, in:n.in && pack(n.in) };
 const stateNow = () => JSON.stringify([KEEP.map(k => S[k]), pack(S.tree)]);
 function snap(){
   const cut = settleWide(), s = stateNow();
