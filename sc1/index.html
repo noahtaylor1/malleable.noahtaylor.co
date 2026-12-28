@@ -2717,6 +2717,7 @@ function picture(P, box, things, eye, opt){
     if(t.pin){
       const h = t.pin, c0 = lo.map((v, n) => n === h.a ? (h.s > 0 ? lo[n] : hi[n]) : (v+hi[n])/2), c1 = c0.slice(); c1[h.a] = h.s > 0 ? hi[h.a] : lo[h.a];
       const a = to(c0), b = to(c1), w = Math.max(h.r*2*k, 1.5);
+      if(h.guide){ P.line(a, b, { s:'#d33333', w:0.7, dash:[2.4,2.2], butt:true }); continue; }
       P.line(a, b, { s:ink, w:w + lw*2, butt:true });
       P.line(a, b, { s:h.bolt ? '#8d959e' : '#d9a25f', w, butt:true });
       if(h.s*e[h.a] > 0) P.poly(ring(c1, h.a, Math.max(h.r, 0.75/k), 12), { f:h.bolt ? '#8d959e' : '#e8bd84', s:ink, w:lw*0.8 });
@@ -2876,7 +2877,8 @@ function booklet(){
       P.words(x, y+hh+14, t, 9, w);
     });
     y += hh + 66;
-    [['In colour: what is new in this step. White: what you have already built.', 0], ['Red dashes: a cam on the side you cannot see. Turn it from there.', 1], ['A number in a circle is a piece. It has the same number on the cut sheet.', 2]].forEach(([t, k], i) => { const q = y + i*24;
+    [['In colour: what is new in this step. White: what you have already built.', 0], ['Red dashed circle: a cam on the side you cannot see. Turn it from there.', 1], ['Red dashed line: from a dowel or bolt to the hole it goes in.', 3], ['A number in a circle is a piece. It has the same number on the cut sheet.', 2]].forEach(([t, k], i) => { const q = y + i*24;
+      if(k === 3) P.line([PM+2, q-3], [PM+22, q-3], { s:'#d33', w:0.9, dash:[2.4,2.2], butt:true });
       if(!k) P.rect(PM+4, q-9, 16, 11, { f:tint, s:'#1a1a1a', w:0.7 }); if(k === 1) P.circle(PM+12, q-3, 6, { s:'#d33', w:0.9, dash:[1.8,1.6] }); if(k === 2){ P.circle(PM+12, q-3, 7, { f:'#fff', s:'#111', w:0.8 }); P.text(PM+12, q, '1', 8.5, { a:'m', b:true }); }
       P.text(PM+32, q, t, 10); });
     foot(P); }
@@ -2931,7 +2933,9 @@ function booklet(){
       for(const j of joints) if(j.into === p || j.by === p){
         const now = s.mated.includes(j), later = !(born.get(j) < i) || !set.has(j.into) || !set.has(j.by);
         if(j.by === p && j.locks) for(const q of j.locks) marks.push({ p:q, a:p.n, s:j.side, r:camR, kind:now || !later ? 'CAM' : 'HOLE' });
-        if(!later || now && j.into === p) continue;
+        /* what is about to go in: the holes waiting for the dowels. The bolts are in theirs already */
+        if(now && j.into === p){ for(const q of j.pins) marks.push({ p:q, a:j.a, s:j.s, r:D }); continue; }
+        if(!later) continue;
         if(j.into === p){ for(const q of j.pins) marks.push({ p:q, a:j.a, s:j.s, r:D }); for(const q of j.cams) marks.push({ p:q, a:j.a, s:j.s, r:BOLT.d/2 }); }
         else for(const q of [...(now ? [] : j.pins), ...j.cams]) marks.push({ p:q, a:j.a, s:-j.s, r:D, end:true });
       }
@@ -2942,6 +2946,14 @@ function booklet(){
       const a = j.a, bar = (q, s, len, r, bolt, o) => { const lo = q.map(v => v-r), hi = q.map(v => v+r); lo[a] = s > 0 ? q[a] : q[a]-len; hi[a] = s > 0 ? q[a]+len : q[a]; T.push({ pin:{ lo, hi, a, s, r, bolt }, off:o }); };
       for(const q of j.pins) bar(q, -j.s, dowIn(), D, false, off(j.by));
       for(const q of j.cams) bar(q, j.s, BOLT.reach, 0.11, true, off(j.into));
+      /* and a dashed line from each to the hole it is for */
+      for(const [list, bolt] of [[j.pins, false], [j.cams, true]]) for(const q of list){
+        const u = q[a] + off(j.into)[a] + (bolt ? j.s*BOLT.reach : 0), v = q[a] + off(j.by)[a] - (bolt ? 0 : j.s*dowIn());
+        if((v-u)*j.s < 0.05) continue;
+        const lo = q.map(w => w-0.01), hi = q.map(w => w+0.01); lo[a] = Math.min(u, v); hi[a] = Math.max(u, v);
+        const o = off(j.by).slice(); o[a] = 0;
+        T.push({ pin:{ lo, hi, a, s:j.s, r:0.01, guide:true }, off:o });
+      }
     }
     const side = 118, dh = s.plain ? 178 : 0, V = { x:PM+side, y:top+40+dh, w:PW-2*PM-side-4, h:bottom-top-54-dh };
     if(s.plain) detail(P, s.plain === 'wheel' ? 'wheel' : s.bearings ? 'bearing' : 'stop', PM+100, top+52, PW-2*PM-100);
