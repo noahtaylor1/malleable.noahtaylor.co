@@ -272,8 +272,18 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
    rectangle. The uprights run past the bottom deck to the floor, and
    that is the legs. Everything else stands square against whatever
    bounds it and is held there by dowels, half in the end of the one
-   and half in the face of the other, all of them blind. Put together,
-   there is nothing to see but the seam.
+   and half in the face of the other, all of them blind.
+
+   IT GOES TOGETHER BY HAND and comes apart again: no glue. The dowels go
+   in dry and only say where things go. What pulls a joint shut is a cam
+   in the end of the one piece turning on a bolt in the face of the other,
+   and they take two of the places a dowel would have had. The backs, the
+   drawer bottoms and whatever is inside a chamber are held by the pieces
+   round them and have dowels only.
+
+   IT IS EDGE-BANDED MELAMINE. Every size in here is the finished one, band
+   and all; what is cut is smaller by the band on each edge that has one.
+   An edge has one unless it stands against another piece.
 
    Two panels often land on the same line from either side of a third,
    and there is not the thickness for two dowels nose to nose. So on any
@@ -292,8 +302,8 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
    however low the sides are. Pulled out, a drawer wants to tip forward;
    the back comes up against that panel, slides along it and holds the
    drawer level. The sides and the bottom join the two, dowelled like
-   everything else, and ride 1/8 in clear on small bearings under the
-   sides, which are bought, not cut. It runs back to a panel that closes
+   everything else, and ride 3/32 in clear on plastic glides tacked under
+   the sides, which are bought, not cut. It runs back to a panel that closes
    the case behind it, which a drawer always has. None is made wider
    than 48 in: a chamber that would need one is divided evenly.
 
@@ -334,8 +344,8 @@ const DRTALL = 12;             // and the tallest; past it, it is a door
 const DRHIGH = 48;             // nor does one go higher off the floor than this; above it, a door
 const DOORW = 30, DOORH = 60;  // the biggest door; past either the chamber stands open
 const SLIM = 24;               // unless it is no wider than this, and then it is as tall as it likes
-const ROLL   = 1/8;            // the bearings under a drawer, and the room they want
-const ROLLAT = 4;              // the most between two along a side
+const ROLL   = 3/32;           // the glides under a drawer: Rockler tack-in, 11/16 x 1/2 x 3/32
+const ROLLAT = 4, PAD = [1/2, 11/16];   // the most between two along a side, and one from above
 const BOTUP  = 3/8;            // the drawer's bottom sits this far up its sides
 const CWMIN = 4, CHMIN = 3;    // the smallest clear chamber
 const INMIN = 2.5;             // and the smallest compartment inside one
@@ -346,17 +356,37 @@ const FOOTMAX = 24;
 const PROP = 48;               // the widest deck the file leaves unpropped
 const MAXCH = 120;
 /* the sheet and the cutter */
-const SHEETS = { '4x8':{ name:'4 × 8', L:96, W:48 }, '5x10':{ name:'5 × 10', L:120, W:60 } };
-const EDGE = 1/4;              // kept clear round the sheet
+/* melamine is pressed an inch over the size it is sold as, and the factory
+   edge is not to be trusted: half an inch comes off all round */
+const SHEETS = { '4x8':{ name:'4 × 8', L:97, W:49 }, '5x8':{ name:'5 × 8', L:97, W:61 }, '5x10':{ name:'5 × 10', L:121, W:61 } };
+const EDGE = 1/2;              // kept clear round the sheet
 const GAP  = 1/2;              // and between one part and the next
-/* the dowel: 8 x 30 mm, the flat-pack one, or 6 x 30 in thin sheet */
+/* the dowel: 8 x 30 mm, the flat-pack one */
 const DOWLEN = 30/IN;
 const INSET = 1.25, PITCH = 6;  // from the end of a joint, and the most between two
 
 /* the hinge: a 35 mm cup 5 mm in from the edge, and a plate on two 5 mm
-   holes 32 apart, 37 back from the inside of the door */
-const CUP    = { d:35/IN, deep:12.5/IN, edge:22.5/IN };
-const PLATE  = { d:5/IN,  deep:12/IN, gap:32/IN, back:37/IN };
+   holes 32 apart, 37 back from the inside of the door and 1.5 more, as
+   the maker asks where the door is set in */
+const CUP    = { d:35/IN, deep:13/IN, edge:22.5/IN };
+const PLATE  = { d:5/IN,  deep:12/IN, gap:32/IN, back:38.5/IN };
+const HINGE  = { cup:'Blum 71B3750', plate:'Blum 175H7100' };
+
+/* THE CAM, a Hafele Minifix 15. The bolt screws into a 5 mm hole in the
+   face: thread 11 mm, so 13 deep. It reaches 24 mm down an 8 mm bore in
+   the end, the same bore a dowel has, to the middle of a 15 mm hole with
+   the cam in it. The cam goes by the thickness of the board. The depths
+   are the maker's, 14.0 +0.5 and so on, aimed at the middle. */
+const BOLT = { no:'262.27.921', d:5/IN, deep:13/IN, reach:24/IN };
+const CAMS = [{ no:'262.26.535', from:18.5/IN, mm:19, deep:14.25/IN },
+              { no:'262.26.534', from:17/IN,   mm:18, deep:13.75/IN },
+              { no:'262.26.533', from:0,       mm:16, deep:12.75/IN }];
+const CAP = '262.24.751';      // over a cam that would show
+const CAMD = 15/IN;
+const camOf = () => CAMS.find(c => S.t >= c.from - 1e-6);
+const THIN = 0.61, THICK = 0.80;   // the board those three cover
+/* the edge band: what is rolled on after, on every edge that shows */
+const BANDS = [['0.018 in', 0.018], ['1 mm', 1/IN], ['2 mm', 2/IN]];
 const HINGET = 5/8;            // the thinnest door a cup will go into
 
 const RAD = Math.PI/180;
@@ -400,7 +430,7 @@ const PRESETS = [
 ];
 
 const S = {
-  W:41.25, D:18, H:18, foot:5.25, t:0.75,
+  W:41.25, D:18, H:18, foot:5.25, t:0.75, band:BANDS[0][1],
   sheet:'4x8', back:true, pull:'corner',
   tree:null, sel:0, edge:null,       // a chamber in hand, or a panel between two
   sub:0,                         // and the compartment inside the chamber, if one is
@@ -408,10 +438,10 @@ const S = {
   face:null, plan:false, col:null,
   az:45*RAD, el:35.264*RAD, scale:60, tx:0, ty:0, tz:9
 };
-const dowMM   = () => S.t >= 0.65 ? 8 : 6;
+const dowMM   = () => 8;
 const dowD    = () => dowMM()/IN;
 const dowIn   = () => Math.min(1/2, S.t*2/3);        // how much of it goes in the face
-const faceDeep = () => dowIn() + 1/32;               // and the holes, with room for glue
+const faceDeep = () => dowIn() + 1/32;               // and the holes, with room to spare
 const edgeDeep = () => DOWLEN - dowIn() + 1/16;
 
 const FIN = (window.Finish && window.Finish.list) || [{ name:'Raw', hex:null }];
@@ -493,7 +523,7 @@ function find(id){
 const stock = () => SHEETS[S.sheet];
 /* the longest piece a sheet will give, and the case that makes */
 const longest = () => stock().L - EDGE*2;
-const wMax = () => Math.min(stock().L, longest() + 2*S.t);
+const wMax = () => longest();
 const hMax = () => longest();
 const wMinNow = () => Math.max(WMIN, minOf(S.tree, 'x') + 2*S.t);
 const hMinNow = () => Math.max(HMIN, S.foot + 2*S.t + minOf(S.tree, 'z'));
@@ -507,6 +537,7 @@ const footMax = () => Math.min(FOOTMAX, S.H - 2*S.t - minOf(S.tree, 'z'));
    enough to say where every dowel goes, and both sets of holes come
    from the same dowels.
    ══════════════════════════════════════════════════════════════════ */
+let joints = [];
 let parts = [], cells = [], subs = [], spans = 0;      // subs: the compartments inside
 const parted = (name, role, n, g, lo, hi, x) =>
   Object.assign({ name, role, n, g, lo, hi, holes:[], ends:[], bores:[], leaf:0, node:0, i:0, off:[0,0,0] }, x || {});
@@ -515,7 +546,12 @@ function join(into, by){
   const a = into.n, k = 3 - a - by.n;                  // through the face, and along the joint
   const s = (by.lo[a]+by.hi[a]) > (into.lo[a]+into.hi[a]) ? 1 : -1;
   const lo = Math.max(into.lo[k], by.lo[k]), hi = Math.min(into.hi[k], by.hi[k]), len = hi-lo;
-  const m = Math.min(INSET, len/4), n = Math.max(2, Math.ceil((len-2*m)/PITCH)+1);
+  /* which joints are pulled shut by cams; a leg too short for one is not */
+  const deep = ['top','bottom','div'].includes(by.role) || by.role === 'leg' && len > 8 && by.hi[2]-by.lo[2] >= 1.5;
+  const cams = deep || by.role === 'dside';
+  /* a drawer's bottom keeps clear of the cams in its sides */
+  const m = by.role === 'dbot' && into.role === 'dside' ? 1.75 : Math.min(INSET, len/4);
+  const n = Math.max(deep ? 4 : 2, Math.ceil((len-2*m)/PITCH)+1);
   const both = into.role === 'div' || into.role === 'bottom', shift = s > 0 ? 0 : 0.5;
   const at = [];
   /* a divider inside a drawer can be too low for the grid, so what meets
@@ -537,10 +573,45 @@ function join(into, by){
     }
     if(!at.length || v - at[at.length-1] > 0.5) at.push(v);
   }
-  for(const v of at){
-    const p = [0,0,0];
+  /* along the depth of the case, one in from either end; up the side of a
+     drawer, from the top, over where its bottom comes in */
+  const top = at.length-1, lock = !cams ? [] : deep ? [1, top-1] : len < 6 ? [top] : [top, top-1];
+  const J = { into, by, a, s, pins:[], cams:[] };
+  at.forEach((v, i) => {
+    const p = [0,0,0], cam = lock.includes(i);
     p[a] = s > 0 ? into.hi[a] : into.lo[a]; p[k] = v; p[by.n] = (by.lo[by.n]+by.hi[by.n])/2;
-    into.holes.push({ p, a, s }); by.ends.push({ p, a, s });
+    into.holes.push(cam ? { p, a, s, kind:'BOLT', d:BOLT.d, deep:BOLT.deep } : { p, a, s });
+    by.ends.push(cam ? { p, a, s, cam } : { p, a, s });
+    J[cam ? 'cams' : 'pins'].push(p);
+  });
+  joints.push(J);
+}
+/* The face each cam is let into: under a shelf or a deck; inside a drawer,
+   if there is room over its bottom and to get a key in, or else outside;
+   and on an upright the side that is shut behind fronts, or failing that
+   the side already drilled. */
+function letIn(){
+  const face = new Map(), r = CAMD/2;
+  const pick = (p, cams) => {
+    if(p.n === 2) return -1;
+    if(p.role === 'dside'){
+      const mates = parts.filter(q => q.role === 'dside' && q.leaf === p.leaf), left = mates[0] === p;
+      const room = mates[1].lo[0] - mates[0].hi[0] >= 8 && cams.every(c => c[2] - r > p.lo[2] + BOTUP + S.t + 0.1);
+      return left === room ? 1 : -1;
+    }
+    const shut = p.shut = s => { const x = s > 0 ? p.hi[0] : p.lo[0], by = cells.filter(c => Math.abs((s > 0 ? c.x0 : c.x1) - x) < 1e-6 && c.z0 < p.hi[2]-1e-6 && c.z1 > p.lo[2]+1e-6);
+      return by.length > 0 && by.every(c => fronted(c.n)); };
+    const a = shut(1), b = shut(-1);
+    if(a !== b) return a ? 1 : -1;
+    return p.holes.some(h => h.s > 0) || !p.holes.length ? 1 : -1;
+  };
+  for(const J of joints) if(J.cams.length){
+    const p = J.by, n = p.n;
+    if(!face.has(p)) face.set(p, pick(p, J.cams));
+    const s = J.side = face.get(p);
+    J.bare = p.role === 'div' && n === 0 && !p.shut(s);
+    J.locks = J.cams.map(c => { const q = c.slice(); q[n] = s > 0 ? p.hi[n] : p.lo[n]; q[J.a] += J.s*BOLT.reach; return q; });
+    for(const q of J.locks) p.bores.push({ p:q, a:n, s, d:CAMD, deep:camOf().deep, kind:'CAM' });
   }
 }
 /* what a hole takes out of a piece, as a box */
@@ -571,7 +642,7 @@ function hang(F, by){
   const h = F.hi[2]-F.lo[2], n = h < 5 ? 1 : h <= 35.5 ? 2 : h <= 63 ? 3 : h <= 79 ? 4 : h <= 95 ? 5 : 6;
   const m = clamp(h*0.2, 1.25, 3.5), s = F.left ? 1 : -1;     // which way the panel faces the door
   const x = s > 0 ? by.hi[0] : by.lo[0], y = F.hi[1] + PLATE.back;
-  const full = [...by.holes.map(q => taken(q.p, q.a, -q.s, faceDeep(), dowD())),
+  const full = [...by.holes.map(q => taken(q.p, q.a, -q.s, q.deep || faceDeep(), q.d || dowD())),
                 ...by.ends.map(q => taken(q.p, q.a, q.s, edgeDeep(), dowD())),
                 ...by.bores.map(q => taken(q.p, q.a, -q.s, q.deep, q.d))];
   const pair = z => [z - PLATE.gap/2, z + PLATE.gap/2].map(v => [x, y, v]);
@@ -596,7 +667,7 @@ function hang(F, by){
 function build(){
   const { W, D, H, foot, t } = S;
   const x0 = -W/2, x1 = W/2, f = -D/2, b = D/2;
-  parts = []; cells = []; subs = []; spans = 0;
+  parts = []; cells = []; subs = []; joints = []; spans = 0;
   const hung = [];
   const add = p => { parts.push(p); return p; };
   const L = add(parted('Side', 'side', 0, 2, [x0,f,0], [x0+t,b,H]));
@@ -705,14 +776,15 @@ function build(){
     if(S.pull === 'scoop') F.dip = { ax:2, end:1, at:(a0+a1)/2, k:dipK(a1-a0, z1-z0) };
     for(const p of [s0,s1]){
       join(F,p); join(K,p);
-      const y0 = p.lo[1]+1, len = p.hi[1]-1 - y0, k = Math.max(1, Math.ceil(len/ROLLAT));
-      p.rolls = Array.from({length:k+1}, (_, i) => ({ p:[(p.lo[0]+p.hi[0])/2, y0 + len*i/k, zb - ROLL/2], a:0 }));
+      const x = (p.lo[0]+p.hi[0])/2, y0 = p.lo[1]+1, len = p.hi[1]-1 - y0, k = Math.max(1, Math.ceil(len/ROLLAT));
+      p.pads = Array.from({ length:k+1 }, (_, i) => ({ lo:[x-PAD[0]/2, y0+len*i/k-PAD[1]/2, zb-ROLL], hi:[x+PAD[0]/2, y0+len*i/k+PAD[1]/2, zb] }));
     }
     for(const p of [F,K,s0,s1]) join(p, bt);
     /* the dividers stop a little under the rim, and under the scoop */
     if(n.in) inside(n, true, a0+t, a1-t, f+t, e-t, zb+BOTUP+t, Math.min(s0.hi[2], F.dip ? z1 - DIP.D*F.dip.k : z1) - 1/4, { L:s0, R:s1, B:F, T:K });
   };
   place(S.tree, x0+t, x1-t, foot+t, H-t, { L, R, B, T });
+  letIn();
   loose = 0;
   pairUp();
   for(const [F, bd, n] of hung){
@@ -1016,7 +1088,8 @@ function setDim(k, v){
 }
 function setThick(v){
   if(!isFinite(v)) return;
-  S.t = clamp(v, 0.45, 1); settle();
+  S.t = clamp(v, THIN, THICK); settle();
+  if(v < THIN - 1e-6 || v > THICK + 1e-6) say('The cams are made for board from 16 to 19 mm');
 }
 /* whatever changed, the case still has to hold its chambers and still
    has to come out of the sheet */
@@ -1046,6 +1119,15 @@ function applyPreset(p){
 const pulled = (p, g, o) => ({
   arc:p.arc && { u:p.arc[g], v:p.arc[o], R:p.arc[3] },
   dip:p.dip && { ax:p.dip.ax === g ? 0 : 1, end:p.dip.end, at:p.dip.at - p.lo[p.dip.ax === g ? o : g], k:p.dip.k } });
+/* which edges have a band: those with nothing standing against them */
+function bandOf(p, g, o){
+  const on = (a, end) => {
+    if(p.ends.some(h => h.a === a && (h.s > 0 ? 0 : 1) === end)) return 0;
+    if(p.role === 'in' && (p.box ? a === 2 && !end : a === 1 && end && parts.some(q => q.role === 'back' && q.leaf === p.leaf))) return 0;
+    return S.band;
+  };
+  return { u0:on(g,0), u1:on(g,1), v0:on(o,0), v1:on(o,1) };
+}
 function flat(p){
   const g = p.g, n = p.n, o = 3 - g - n;
   const U = p.hi[g]-p.lo[g], V = p.hi[o]-p.lo[o];
@@ -1060,25 +1142,28 @@ function flat(p){
     ends  = ends.map(h => ({ u:U-h.u, v:h.v, du:-h.du, dv:h.dv }));
   }
   const back = all.length && all.every(h => h.s !== right);
-  const { arc, dip } = pulled(p, g, o);
-  if(back){                                // turned over, left for right
+  const { arc, dip } = pulled(p, g, o), band = bandOf(p, g, o);
+  if(back){
+    [band.u0, band.u1] = [band.u1, band.u0];                                // turned over, left for right
     if(arc) arc.u = 1-arc.u;
     if(dip){ if(dip.ax) dip.at = U-dip.at; else dip.end = 1-dip.end; }
   }
   const by = (a,b) => (a.side||'') < (b.side||'') ? -1 : (a.side||'') > (b.side||'') ? 1
     : Math.abs(a.u-b.u) > 1e-6 ? a.u-b.u : a.v-b.v;
   holes.sort(by); ends.sort(by);
-  return { p, name:p.name, U, V, holes, ends, arc, dip, two:holes.some(h => h.side === 'B') };
+  return { p, name:p.name, U, V, holes, ends, arc, dip, band, two:holes.some(h => h.side === 'B') };
 }
 /* a quarter turn, which is not a flip: the drilled side stays up */
 const turn = q => ({ ...q, U:q.V, V:q.U, turned:true,
   arc:q.arc && { u:1-q.arc.v, v:q.arc.u, R:q.arc.R }, dip:q.dip && (q.dip.ax ? { ...q.dip, ax:0, end:1-q.dip.end } : { ...q.dip, ax:1, at:q.V-q.dip.at }),
+  band:{ u0:q.band.v1, u1:q.band.v0, v0:q.band.u0, v1:q.band.u1 },
   holes:q.holes.map(h => ({ ...h, u:q.V-h.v, v:h.u })),
   ends:q.ends.map(h => ({ u:q.V-h.v, v:h.u, du:-h.dv, dv:h.du })) });
 /* the outline, anticlockwise: where each point is and how far the run to
    the next one bulges, which is the tangent of a quarter of its arc, and
    negative where it hollows */
 function outline(q){
+  if(q.path) return q.path;
   const o = [], a = q.arc, d = q.dip, edge = d ? (d.ax ? (d.end ? 2 : 0) : d.end ? 1 : 3) : -1;
   [[0,0,0,1,1,0],[1,0,-1,0,0,1],[1,1,0,-1,-1,0],[0,1,1,0,0,-1]].forEach(([u,v,iu,iv,ou,ov], i) => {
     const x = u*q.U, y = v*q.V;
@@ -1096,23 +1181,44 @@ function arcOf(a, b){
   const t = a[2], dx = b[0]-a[0], dy = b[1]-a[1], h = (1/t - t)/4;
   return { R:Math.hypot(dx,dy)*(1+t*t)/(4*Math.abs(t)), c:[(a[0]+b[0])/2 - dy*h, (a[1]+b[1])/2 + dx*h] };
 }
+/* What is cut, from what it is to be: every edge with a band on it brought
+   in by the band. A curve keeps its turn and changes its radius, so each
+   point just moves square to the edge. */
+function cutTo(q){
+  const b = q.band, all = outline(q), N = all.length, most = Math.max(b.u0, b.u1, b.v0, b.v1);
+  const way = (i, end) => { const u = all[i], v = all[(i+1)%N], w = Math.atan2(v[1]-u[1], v[0]-u[0]) + (end ? 2 : -2)*Math.atan(u[2]); return [Math.cos(w), Math.sin(w)]; };
+  const amt = (i, t) => all[i][2] ? most : Math.abs(t[0]) > 0.5 ? (t[0] > 0 ? b.v0 : b.v1) : t[1] > 0 ? b.u1 : b.u0;
+  const path = all.map((u, i) => {
+    const j = (i+N-1)%N, a = way(j, true), c = way(i, false), x = amt(j, a), y = amt(i, c);
+    const smooth = Math.abs(a[0]*c[1] - a[1]*c[0]) < 1e-3;
+    const dx = smooth ? -c[1]*y : -a[1]*x - c[1]*y, dy = smooth ? c[0]*y : a[0]*x + c[0]*y;
+    return [u[0]+dx-b.u0, u[1]+dy-b.v0, u[2]];
+  });
+  const at = h => ({ ...h, u:h.u-b.u0, v:h.v-b.v0 });
+  return { ...q, path, fU:q.U, fV:q.V, U:q.U-b.u0-b.u1, V:q.V-b.v0-b.v1, holes:q.holes.map(at), ends:q.ends.map(at) };
+}
+const bandRun = q => (q.band.v0 ? q.fU : 0) + (q.band.v1 ? q.fU : 0) + (q.band.u0 ? q.fV : 0) + (q.band.u1 ? q.fV : 0);
 function cutlist(){
   const groups = new Map(), out = [], big = [];
   const Lx = longest(), Wx = stock().W - EDGE*2, ok = q => q.U <= Lx+1e-6 && q.V <= Wx+1e-6;
   const r = v => v.toFixed(3);
   for(const p of parts){
-    let q = flat(p);
-    if(!ok(q)){ const w = turn(q); if(ok(w)) q = w; else q.big = true; }
-    const key = [q.name, r(q.U), r(q.V), q.arc ? [q.arc.u, q.arc.v, r(q.arc.R)] : '', q.dip ? [q.dip.ax, q.dip.end, r(q.dip.at), r(q.dip.k)] : '', ...q.holes.map(h => h.side+r(h.u)+r(h.v)+(h.kind||'')),
+    const f = flat(p);
+    let q = cutTo(f);
+    if(!ok(q)){ const w = cutTo(turn(f)); if(ok(w)) q = w; else q.big = true; }
+    const key = [q.name, r(q.U), r(q.V), Object.values(q.band).map(b => b ? 1 : 0).join(''), q.arc ? [q.arc.u, q.arc.v, r(q.arc.R)] : '', q.dip ? [q.dip.ax, q.dip.end, r(q.dip.at), r(q.dip.k)] : '', ...q.holes.map(h => h.side+r(h.u)+r(h.v)+(h.kind||'')),
       ...q.ends.map(h => 'E'+r(h.u)+r(h.v))].join('|');
     let g = groups.get(key);
-    if(!g){ g = { no:groups.size+1, name:q.name, U:q.U, V:q.V, qty:0, big:!!q.big, two:q.two }; groups.set(key, g); }
-    g.qty++; q.no = g.no;
+    if(!g){ g = { no:groups.size+1, name:q.name, U:q.U, V:q.V, fU:q.fU, fV:q.fV, band:q.band, qty:0, big:!!q.big, two:q.two }; groups.set(key, g); }
+    g.qty++; q.no = g.no; q.at = parts.indexOf(p);
     (q.big ? big : out).push(q);
   }
   return { groups:[...groups.values()], flats:out, big,
-    dowels:parts.reduce((a,p) => a + p.ends.length, 0),
-    rolls:parts.reduce((a,p) => a + (p.rolls ? p.rolls.length : 0), 0),
+    dowels:joints.reduce((a,j) => a + j.pins.length, 0),
+    cams:joints.reduce((a,j) => a + j.cams.length, 0),
+    band:[...out, ...big].reduce((a,q) => a + bandRun(q), 0),
+    glides:parts.reduce((a,p) => a + (p.pads ? p.pads.length : 0), 0),
+    caps:joints.reduce((a,j) => a + (j.bare ? j.cams.length : 0), 0),
     hinges:parts.reduce((a,p) => a + p.bores.filter(h => h.kind === 'CUP').length, 0),
     unhung:!parts.some(p => p.door) ? '' : S.t < HINGET ? 'The doors are not drilled: a hinge cup wants sheet of ' + HINGET + ' in or more.'
       : loose ? loose + (loose > 1 ? ' hinges' : ' hinge') + ' could not be placed clear of the dowels.' : '' };
@@ -1151,6 +1257,18 @@ function nest(flats){
   }
   return sheets;
 }
+/* what is bought, by its maker's number */
+function hardware(){
+  const J = cutJob(), out = [], add = (kind, qty, name, no) => { if(qty) out.push({ kind, qty, name, no }); };
+  add('dowel', J.dowels, 'dowel, 8 × 30 mm', 'fluted beech');
+  add('bolt', J.cams, 'cam bolt, 24 mm', 'Häfele ' + BOLT.no);
+  add('cam', J.cams, 'cam, 15 mm, for ' + camOf().mm + ' mm board', 'Häfele ' + camOf().no);
+  add('hinge', J.hinges, 'inset hinge', HINGE.cup);
+  add('plate', J.hinges, 'hinge plate', HINGE.plate);
+  add('cap', J.caps, 'cover cap for a cam', 'Häfele ' + CAP);
+  add('glide', J.glides, 'drawer glide, 3/32 in', 'Rockler Tack-In');
+  return out;
+}
 let job = null;
 function cutJob(){
   if(!job){ job = cutlist(); job.sheets = nest(job.flats); }
@@ -1159,11 +1277,12 @@ function cutJob(){
 function dxf(){
   const J = cutJob(), sh = stock(), deep = v => '_' + dowMM() + 'MM_D' + v.toFixed(3).replace('.', '_');
   const LA = 'DRILL_A' + deep(faceDeep()), LB = 'DRILL_B' + deep(faceDeep()), LE = 'EDGE_BORE' + deep(edgeDeep());
-  const own = { CUP:'_35MM_D' + CUP.deep.toFixed(3).replace('.', '_'), PLATE:'_5MM_D' + PLATE.deep.toFixed(3).replace('.', '_') };
+  const own = { CUP:'_35MM_D' + CUP.deep.toFixed(3).replace('.', '_'), PLATE:'_5MM_D' + PLATE.deep.toFixed(3).replace('.', '_'),
+    BOLT:'_5MM_D' + BOLT.deep.toFixed(3).replace('.', '_'), CAM:'_15MM_D' + camOf().deep.toFixed(3).replace('.', '_') };
   const lay = h => h.kind ? h.kind + '_' + h.side + own[h.kind] : h.side === 'A' ? LA : LB;
-  const extra = [['CUP','A',30],['CUP','B',32],['PLATE','A',4],['PLATE','B',140]].filter(([k,s]) =>
+  const extra = [['CUP','A',30],['CUP','B',32],['PLATE','A',4],['PLATE','B',140],['BOLT','A',2],['BOLT','B',94],['CAM','A',200],['CAM','B',210]].filter(([k,s]) =>
     J.flats.some(q => q.holes.some(h => h.kind === k && h.side === s))).map(([kind,side,c]) => [lay({ kind, side }), c]);
-  const LAY = [['SHEET',8],['CUT',1],[LA,5],[LB,3],[LE,6],...extra,['LABEL',7]];
+  const LAY = [['SHEET',8],['CUT',1],[LA,5],[LB,3],[LE,6],...extra,['EDGE_BAND',150],['LABEL',7]];
   const o = [];
   const w = (...a) => { for(let i=0;i<a.length;i+=2) o.push(String(a[i]), String(a[i+1])); };
   const n = v => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(6);
@@ -1197,6 +1316,12 @@ function dxf(){
       for(const h of q.holes) if(h.side === 'A') hole(lay(h), X+x+h.u, y+h.v, h.d);
       /* bored into the end of the piece, so not a cut for the router: a
          line on the centre of each, as long as the hole is deep */
+      /* a line just inside every edge that is to be banded */
+      const b = q.band, i = Math.min(0.2, q.U/6, q.V/6);
+      if(b.v0) line('EDGE_BAND', X+x+q.U*0.15, y+i, X+x+q.U*0.85, y+i);
+      if(b.v1) line('EDGE_BAND', X+x+q.U*0.15, y+q.V-i, X+x+q.U*0.85, y+q.V-i);
+      if(b.u0) line('EDGE_BAND', X+x+i, y+q.V*0.15, X+x+i, y+q.V*0.85);
+      if(b.u1) line('EDGE_BAND', X+x+q.U-i, y+q.V*0.15, X+x+q.U-i, y+q.V*0.85);
       const e = edgeDeep();
       for(const h of q.ends) line(LE, X+x+h.u, y+h.v, X+x+h.u+h.du*e, y+h.v+h.dv*e);
     }
@@ -1412,21 +1537,22 @@ function piece(p, tri, lin, open){
     const q = h.p.map((v,k) => v+p.off[k]), w = i/N*2*Math.PI;
     q[h.a] += along; q[(h.a+1)%3] += Math.cos(w)*rad; q[(h.a+2)%3] += Math.sin(w)*rad; return q; });
   for(const h of open ? [...p.holes, ...p.bores] : p.bores){
-    const N = h.kind === 'CUP' ? 28 : 12, c = ring(h, h.s*0.012, (h.d || dowD())/2, N), m = [0,0,0]; m[h.a] = h.s;
-    for(let i=1;i<N-1;i++) for(const q of [c[0],c[i],c[i+1]]) vert(q, m, -1, 1);
+    const N = h.kind === 'CUP' ? 28 : h.kind === 'CAM' ? 20 : 12, c = ring(h, h.s*0.012, (h.d || dowD())/2, N), m = [0,0,0]; m[h.a] = h.s;
+    for(let i=1;i<N-1;i++) for(const q of [c[0],c[i],c[i+1]]) vert(q, m, -1, h.kind === 'CAM' ? 2 : 1);
   }
-  for(const h of p.rolls || []){             // the bearings, lying across the edge
-    const N = 12, a = ring(h, -3/16, ROLL/2), b = ring(h, 3/16, ROLL/2);
-    for(let i=0;i<N;i++){
-      const j = (i+1)%N, w = (i+0.5)/N*2*Math.PI, d = [0, Math.cos(w), Math.sin(w)];
-      for(const q of [a[i],a[j],b[j],a[i],b[j],b[i]]) vert(q, d, -1, 2);
-      if(i && i < N-1){ for(const q of [b[0],b[i],b[i+1]]) vert(q, [1,0,0], -1, 2); for(const q of [a[0],a[i],a[i+1]]) vert(q, [-1,0,0], -1, 2); }
+  for(const g of p.pads || []) for(let a=0;a<3;a++) for(const t of [0,1]){   // what a drawer slides on
+    const b = (a+1)%3, c = (a+2)%3, m = [0,0,0]; m[a] = t ? 1 : -1;
+    for(const [i,j] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
+      const q = [0,0,0]; q[a] = g[t ? 'hi' : 'lo'][a]; q[b] = g[i ? 'hi' : 'lo'][b]; q[c] = g[j ? 'hi' : 'lo'][c];
+      vert(q.map((v,k) => v+p.off[k]), m, -1, 2);
     }
   }
   if(!open) return;
   /* the dowel stays in the end it was glued into and stands proud by
      what goes in the face */
-  for(const h of p.ends){
+  /* and a bolt stands where it was screwed in */
+  for(const h of [...p.ends.filter(h => !h.cam), ...p.holes.filter(h => h.kind === 'BOLT').map(h => ({ ...h, bolt:true, s:-h.s }))]){
+    const R = h.bolt ? 0.12 : dowD()/2, dowIn = () => h.bolt ? BOLT.reach + 0.1 : Math.min(1/2, S.t*2/3);
     const a = ring(h, 0, R), b = ring(h, -h.s*dowIn(), R), m = [0,0,0]; m[h.a] = -h.s;
     for(let i=0;i<N;i++){
       const j = (i+1)%N, w = (i+0.5)/N*2*Math.PI, d = [0,0,0];
@@ -1721,7 +1847,7 @@ function goIso(){ S.face = null; S.plan = false; turnTo(45*RAD, 35.264*RAD); }
    7 · HISTORY
    ══════════════════════════════════════════════════════════════════ */
 let hist = [], hi = -1;
-const KEEP = ['W','D','H','foot','t','sheet','back','pull','col'];
+const KEEP = ['W','D','H','foot','t','band','sheet','back','pull','col'];
 const pack = n => n.kids ? { id:n.id, dir:n.dir, w:n.w, kids:n.kids.map(pack) } : { id:n.id, dr:n.dr, as:n.as, dh:n.dh, lh:n.lh, sub:n.sub, in:n.in && pack(n.in) };
 const stateNow = () => JSON.stringify([KEEP.map(k => S[k]), pack(S.tree)]);
 function snap(){
@@ -2213,7 +2339,7 @@ function sheetSVG(){
     ['WIDTH',  inch(S.W) + ' in', mm(S.W) + ' mm'], ['DEPTH', inch(S.D) + ' in', mm(S.D) + ' mm'],
     ['HEIGHT', inch(S.H) + ' in', mm(S.H) + ' mm'], ['LEGS',  inch(S.foot) + ' in', mm(S.foot) + ' mm'],
     ['CHAMBERS', cells.length, tally()],
-    ['STOCK', trim(S.t) + ' in', J.dowels + ' dowels, ' + dowMM() + ' × 30 mm'],
+    ['BOARD', trim(S.t) + ' in', 'banded melamine'],
     ['SHEETS', J.sheets.length, sh.name + ' ft']]){
     s += text(sx, sy, k, 19, pal.faint, ' letter-spacing="3"') + text(sx, sy+38, v, 34, pal.text) + text(sx+190, sy+38, m, 22, pal.dim);
     s += '<line x1="' + sx + '" y1="' + (sy+62) + '" x2="' + (sx+420) + '" y2="' + (sy+62) + '" stroke="' + pal.faint + '" stroke-width="1" opacity="0.45"/>';
@@ -2254,7 +2380,7 @@ function sheetSVG(){
   /* the pieces */
   const lx = M + cw + GP;
   s += rect(lx, rowB.y, cw, rowB.h, 'rx="10" fill="' + pal.pool + '"');
-  s += text(lx+40, rowB.y+48, 'PIECES', 19, pal.faint, ' letter-spacing="5"');
+  s += text(lx+40, rowB.y+48, 'PIECES, AS CUT, BEFORE THE BAND', 19, pal.faint, ' letter-spacing="5"');
   J.groups.forEach((g,i) => {
     const y = rowB.y + 88 + i*34;
     s += text(lx+40, y, g.no, 22, pal.faint) + text(lx+96, y, g.name, 22, pal.text);
@@ -2281,14 +2407,464 @@ function sheetSVG(){
   });
   s += text(M, H-36, J.big.length ? 'Marked ! is larger than the sheet and is not laid out. Solid: drilled from this face. Hollow: from the underside. Ticks: bored into the end.'
     : 'Solid: drilled from this face. Hollow: from the underside. Ticks: bored into the end.', 20, pal.dim);
-  const bought = [J.rolls && J.rolls + ' bearings, 1/8 in, under the drawer sides.', J.hinges && J.hinges + ' concealed hinges for inset doors: 35 mm cup, plate on 5 mm holes 32 mm apart.'].filter(Boolean).join(' ');
-  if(bought) s += text(M, H-64, bought, 20, pal.dim);
+  const bought = hardware().map(h => h.qty + ' ' + h.name + ' (' + h.no + ')').join('  ·  ');
+  if(bought) s += text(M, H-64, bought, 17, pal.dim);
   s += text(W-M, H-36, 'noahtaylor.co', 22, pal.faint, ' text-anchor="end"');
   return s + '</svg>';
 }
 function saveSVG(){
   download('malleable-sc1-sheet.svg', new Blob([sheetSVG()], { type:'image/svg+xml' }));
   say('Sheet out');
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   10b · THE BOOKLET
+   How to put this one together, worked out from the same pieces and the
+   same joints the cut file is, and drawn as a PDF.
+
+   THE ORDER. Every joint is pushed shut one way: along the length of the
+   piece whose end is in it. A back has dowels on all four sides, so it
+   cannot be dropped into a finished frame; the frame has to close round
+   it. The tree says how. What stands side by side in one split goes
+   together sideways, and is then one thing; the panel that runs across
+   the ends of it goes on after, square to that; and so on out, to the
+   bottom, the top and last the two sides. So nothing is ever asked to go
+   on two ways at once. Then the doors, and then the drawers, each kind
+   of drawer once and how many of it to make.
+   ══════════════════════════════════════════════════════════════════ */
+function assembly(){
+  const J = cutJob(), no = new Map();
+  for(const q of [...J.flats, ...J.big]) no.set(parts[q.at], q.no);   // by place: the pieces may have been built again since
+  const steps = [], first = new Set();
+  const tie = new Map();                              // the joints each piece is in
+  for(const j of joints) for(const p of [j.into, j.by]) (tie.get(p) || tie.set(p, []).get(p)).push(j);
+  const name = p => p.name.toLowerCase();
+  const between = (A, B) => { const b = new Set(B); return A.flatMap(p => (tie.get(p) || []).filter(j => b.has(j.into === p ? j.by : j.into))); };
+  const put = (part, title, still, moved, more) => {
+    if(moved.length === 1 && still.length === 1 && !first.has(still[0]) && moved[0].parts.length === 1) title = 'Start with the ' + name(still[0]) + ' and the ' + name(moved[0].parts[0]) + '.';
+    const mated = [...new Set(moved.flatMap((m, i) => between(m.parts, [...still, ...moved.slice(i+1).flatMap(k => k.parts)])))];
+    const all = [...still, ...moved.flatMap(m => m.parts)], fresh = all.filter(p => !first.has(p));
+    fresh.forEach(p => first.add(p));
+    steps.push({ part, title, still, moved, mated, fresh, n:1, ...more });
+  };
+  const way = (axis, dir) => { const v = [0,0,0]; v[axis] = dir; return v; };
+  /* a panel put to whatever it touches; what it does not touch waits */
+  const link = (groups, panel, axis, dir, part, title) => {
+    const on = groups.filter(g => between(g, panel).length), off = groups.filter(g => !on.includes(g));
+    if(!on.length) return [...groups, panel];
+    put(part, title, on.flat(), [{ parts:panel, dir:way(axis, dir) }]);
+    return [...off, [...on.flat(), ...panel]];
+  };
+  const asm = (n, box, part) => {
+    if(!n) return [];
+    if(!n.kids){
+      if(box !== undefined) return [];
+      const back = parts.filter(p => p.role === 'back' && p.leaf === n.id);
+      return [...back.map(p => [p]), ...(n.in && !isDrawer(n) ? asm(n.in, false, part) : [])];
+    }
+    const pan = parts.filter(p => (p.role === 'div' || p.role === 'in') && p.node === n.id).sort((a,b) => a.i - b.i);
+    if(pan.length !== n.kids.length-1) return [];
+    const axis = n.dir === 'x' ? 0 : box ? 1 : 2;
+    let g = asm(n.kids[0], box, part);
+    pan.forEach((p, i) => {
+      g = link(g, [p], axis, 1, part, 'Add the ' + name(p) + '.');
+      const next = asm(n.kids[i+1], box, part), on = next.filter(k => between(k, [p]).length), off = next.filter(k => !on.includes(k));
+      if(on.length){
+        const base = g.find(k => k.includes(p)), one = on.flat();
+        put(part, one.length === 1 ? 'Add the ' + name(one[0]) + '.' : 'Bring the two together.', base, [{ parts:one, dir:way(axis, 1) }]);
+        g = [...g.filter(k => k !== base), [...base, ...one]];
+      }
+      g = [...g, ...off];
+    });
+    return g;
+  };
+  /* the frame */
+  const role = r => parts.filter(p => p.role === r), [B] = role('bottom'), [T] = role('top'), [L, R] = role('side'), legs = role('leg');
+  let g = asm(S.tree, undefined, 'frame');
+  if(legs.length) put('frame', legs.length > 1 ? 'Stand the legs under the bottom.' : 'Stand the leg under the bottom.', [B], [{ parts:legs, dir:[0,0,-1] }], { under:true });
+  g = link(g, [B, ...legs], 2, -1, 'frame', 'Put the bottom on.');
+  g = link(g, [T], 2, 1, 'frame', 'Put the top on.');
+  g = link(g, [L], 0, -1, 'frame', 'Put the left side on.');
+  g = link(g, [R], 0, 1, 'frame', 'Put the right side on.');
+  const frame = g.flat();
+  /* the doors: a set of hinges for each kind, and then all of them hung */
+  const kinds = list => { const m = new Map(); for(const x of list) (m.get(x.key) || m.set(x.key, []).get(x.key)).push(x); return [...m.values()]; };
+  const doors = parts.filter(p => p.door);
+  for(const k of kinds(doors.map(p => ({ p, key:no.get(p) })))){
+    const p = k[0].p, cups = p.bores.filter(h => h.kind === 'CUP').length;
+    k.forEach(x => first.add(x.p));
+    if(cups) steps.push({ part:'doors', title:'Screw the hinges into the door.', still:[p], moved:[], mated:[], fresh:[p], n:k.length, hinges:cups, rear:true });
+  }
+  if(doors.length){
+    const cups = doors.reduce((a,p) => a + p.bores.filter(h => h.kind === 'CUP').length, 0);
+    steps.push({ part:'doors', title:'Screw the plates to the frame and clip the doors on.', still:frame, moved:doors.map(p => ({ parts:[p], dir:[0,-1,0] })), mated:[], fresh:doors, n:1, plates:cups, far:1.6 });
+  }
+  /* the drawers */
+  const sets = cells.filter(c => isDrawer(c.n)).map(c => {
+    const own = parts.filter(p => p.leaf === c.n.id && p.role !== 'back');
+    return { c, own, key:own.map(p => no.get(p)).sort((a,b) => a-b).join() };
+  });
+  for(const k of kinds(sets)){
+    const { c, own } = k[0], one = (r, i) => own.filter(p => p.role === r)[i || 0], n = k.length;
+    const bt = one('dbot'), s0 = one('dside'), s1 = one('dside', 1), F = one('front'), K = one('dback');
+    const from = steps.length;
+    let q = [[bt], ...(c.n.in ? asm(c.n.in, true, 'drawers') : [])];
+    const on = q.filter(x => between(x, [s0, s1]).length), off = q.filter(x => !on.includes(x));
+    put('drawers', on.length > 1 ? 'Close the sides on the bottom and what is between them.' : 'Put the sides on the bottom.', on.flat(), [{ parts:[s0], dir:[-1,0,0] }, { parts:[s1], dir:[1,0,0] }]);
+    q = [...off, [...on.flat(), s0, s1]];
+    q = link(q, [F], 1, -1, 'drawers', 'Put the front on.');
+    q = link(q, [K], 1, 1, 'drawers', 'Put the back on. It stands taller than the sides.');
+    steps.push({ part:'drawers', title:'Turn it over. Tack the glides along the sides. Drill a small hole for each first.', still:q.flat(), moved:[], mated:[], fresh:[], glides:s0.pads.length + s1.pads.length, under:true });
+    for(let i=from;i<steps.length;i++){ steps[i].n = n; steps[i].set = k; }
+    k.forEach(x => x.own.forEach(p => first.add(p)));
+  }
+  if(sets.length) steps.push({ part:'drawers', title:'Slide each drawer in, back first.', still:[...frame, ...doors], moved:sets.map(x => ({ parts:x.own, dir:[0,-1,0] })), mated:[], fresh:sets.flatMap(x => x.own), n:1, far:2.2, hide:doors });
+  return { steps, no, frame, doors, sets, J };
+}
+
+/* ── the pencil: a page is a list of paths and words, in points from the
+   top left, and knows nothing of what it will be written out as ── */
+const PW = 612, PH = 792, PM = 42;
+const penCtx = document.createElement('canvas').getContext('2d');
+const wide = (t, z, b) => { penCtx.font = (b ? 'bold ' : '') + '100px Helvetica, Arial, sans-serif'; return penCtx.measureText(t).width*z/100; };
+function sheetOf(){
+  const ops = [], K = 0.5523;
+  const P = {
+    ops,
+    path:(d, o) => { ops.push({ d, w:0.6, ...o }); },
+    poly:(pts, o) => P.path([...pts.map((p, i) => [i ? 'L' : 'M', p[0], p[1]]), ['Z']], o),
+    line:(a, b, o) => P.path([['M', a[0], a[1]], ['L', b[0], b[1]]], { s:'#111', ...o }),
+    rect:(x, y, w, h, o) => P.poly([[x,y],[x+w,y],[x+w,y+h],[x,y+h]], o),
+    round:(x, y, w, h, r, o) => { const c = r*(1-K); P.path([['M',x+r,y],['L',x+w-r,y],['C',x+w-c,y,x+w,y+c,x+w,y+r],['L',x+w,y+h-r],['C',x+w,y+h-c,x+w-c,y+h,x+w-r,y+h],['L',x+r,y+h],['C',x+c,y+h,x,y+h-c,x,y+h-r],['L',x,y+r],['C',x,y+c,x+c,y,x+r,y],['Z']], o); },
+    circle:(x, y, r, o) => { const c = r*K; P.path([['M',x+r,y],['C',x+r,y+c,x+c,y+r,x,y+r],['C',x-c,y+r,x-r,y+c,x-r,y],['C',x-r,y-c,x-c,y-r,x,y-r],['C',x+c,y-r,x+r,y-c,x+r,y],['Z']], o); },
+    text:(x, y, t, z, o) => { o = o || {}; const L = wide(t, z, o.b); ops.push({ t:String(t), x:o.a === 'm' ? x-L/2 : o.a === 'e' ? x-L : x, y, z, b:!!o.b, c:o.c || '#111' }); return L; },
+    words:(x, y, t, z, w, o) => { let s = '', n = 0; for(const k of t.split(' ')){ if(s && wide(s + ' ' + k, z, o && o.b) > w){ P.text(x, y + n++*z*1.35, s, z, o); s = k; } else s = s ? s + ' ' + k : k; } P.text(x, y + n++*z*1.35, s, z, o); return n*z*1.35; }
+  };
+  return P;
+}
+/* and the writing out */
+async function pdfOf(pages, title){
+  const enc = s => Uint8Array.from(s, c => { const v = c.charCodeAt(0); return v < 256 ? v : ({ 8211:150, 8212:151, 8217:146 })[v] || 63; });
+  const f = v => String(+v.toFixed(2)), rgb = h => (h.length === 4 ? [1,2,3].map(i => h[i] + h[i]) : [1,3,5].map(i => h.slice(i, i+2))).map(v => f(parseInt(v, 16)/255)).join(' ');
+  const esc = t => t.replace(/[\\()]/g, '\\$&');
+  const chunks = [], at = []; let size = 0;
+  const out = b => { const u = typeof b === 'string' ? enc(b) : b; chunks.push(u); size += u.length; };
+  const obj = (n, head, body) => { at[n] = size; out(n + ' 0 obj\n' + head); if(body){ out('\nstream\n'); out(body); out('\nendstream'); } out('\nendobj\n'); };
+  const press = async u => { if(!window.CompressionStream) return null; return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()); };
+  out('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, '<< /Type /Pages /Count ' + pages.length + ' /Kids [' + pages.map((_, i) => (6 + i*2) + ' 0 R').join(' ') + '] >>');
+  obj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  obj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  obj(5, '<< /Title (' + esc(title) + ') /Producer (noahtaylor.co) >>');
+  for(let i=0;i<pages.length;i++){
+    let s = '1 0 0 -1 0 ' + PH + ' cm 1 j 1 J\n';
+    for(const o of pages[i].ops){
+      if(o.t != null){ s += 'BT /F' + (o.b ? 2 : 1) + ' ' + f(o.z) + ' Tf ' + rgb(o.c) + ' rg 1 0 0 -1 ' + f(o.x) + ' ' + f(o.y) + ' Tm (' + esc(o.t) + ') Tj ET\n'; continue; }
+      if(o.f) s += rgb(o.f) + ' rg ';
+      if(o.s) s += rgb(o.s) + ' RG ' + f(o.w) + ' w [' + (o.dash || []).join(' ') + '] 0 d ' + (o.butt ? '0 J ' : '');
+      for(const c of o.d) s += c[0] === 'Z' ? 'h ' : c.slice(1).map(f).join(' ') + ' ' + c[0].toLowerCase() + ' ';
+      s += (o.f && o.s ? 'B' : o.f ? 'f' : 'S') + (o.butt ? ' 1 J' : '') + '\n';
+    }
+    const raw = enc(s), z = await press(raw), body = z || raw;
+    obj(6 + i*2, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + (7 + i*2) + ' 0 R >>');
+    obj(7 + i*2, '<< /Length ' + body.length + (z ? ' /Filter /FlateDecode' : '') + ' >>', body);
+  }
+  const n = 6 + pages.length*2, x = size;
+  out('xref\n0 ' + n + '\n0000000000 65535 f \n' + at.slice(1).map(v => String(v).padStart(10, '0') + ' 00000 n \n').join(''));
+  out('trailer\n<< /Size ' + n + ' /Root 1 0 R /Info 5 0 R >>\nstartxref\n' + x + '\n%%EOF\n');
+  return new Blob(chunks, { type:'application/pdf' });
+}
+
+/* ── the drawing: the pieces from one corner, nearest last ── */
+const tintOf = () => {                                 // the finish, let down with white until a line shows on it
+  let c = S.col ? [1,3,5].map(i => parseInt(S.col.slice(i, i+2), 16)) : [222,214,196];
+  const lum = v => (0.3*v[0] + 0.59*v[1] + 0.11*v[2])/255;
+  for(let i=0;i<20 && lum(c) < 0.66;i++) c = c.map(v => v + (255-v)*0.12);
+  return c;
+};
+const hexOf = c => '#' + c.map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
+/* things: { p, off, fresh } for a piece, { pin, off } for a dowel or a bolt,
+   { slab, off } for a glide. eye: which corner it is seen from. */
+function picture(P, box, things, eye, opt){
+  opt = opt || {};
+  const e = eye, sq = Math.SQRT2, tint = tintOf();
+  const at = q => [(-e[1]*q[0] + e[0]*q[1])/sq, -(-e[2]*e[0]*q[0] - e[2]*e[1]*q[1] + 2*q[2])/Math.sqrt(6)];
+  const list = things.map(t => {
+    const b = t.p || t.slab || t.pin, lo = b.lo.map((v,k) => v+t.off[k]), hi = b.hi.map((v,k) => v+t.off[k]);
+    const span = [[0,2],[1,2],[0,1]].map(([i,j]) => {      // three measures that do not change along the line of sight
+      const u = [lo[i]*e[i], hi[i]*e[i]].sort((a,b) => a-b), v = [lo[j]*e[j], hi[j]*e[j]].sort((a,b) => a-b);
+      return [u[0]-v[1], u[1]-v[0]]; });
+    return { ...t, lo, hi, span, under:[], left:0 };
+  });
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for(const t of list) for(let i=0;i<8;i++){ const c = at([i&1 ? t.hi[0] : t.lo[0], i&2 ? t.hi[1] : t.lo[1], i&4 ? t.hi[2] : t.lo[2]]); x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); y0 = Math.min(y0, c[1]); y1 = Math.max(y1, c[1]); }
+  const k = Math.min(box.w/(x1-x0), box.h/(y1-y0), opt.most || 1e9), ox = box.x + box.w/2 - (x0+x1)/2*k, oy = box.y + box.h/2 - (y0+y1)/2*k;
+  const to = q => { const c = at(q); return [ox + c[0]*k, oy + c[1]*k]; };
+  /* who is behind whom: only asked where the two overlap on the paper */
+  const E = 1e-4;
+  for(let i=0;i<list.length;i++) for(let j=i+1;j<list.length;j++){
+    const a = list[i], b = list[j];
+    if(a.span.some((s, n) => s[1] <= b.span[n][0]+E || b.span[n][1] <= s[0]+E)) continue;
+    let r = 0;
+    for(let n=0;n<3 && !r;n++){ if(a.hi[n] <= b.lo[n]+E) r = e[n]; else if(b.hi[n] <= a.lo[n]+E) r = -e[n]; }
+    if(r > 0){ a.under.push(b); b.left++; } else if(r < 0){ b.under.push(a); a.left++; }
+  }
+  const order = [], ready = list.filter(t => !t.left), rest = new Set(list);
+  while(rest.size){
+    const t = ready.length ? ready.pop() : [...rest].sort((a,b) => a.left-b.left)[0];
+    if(!rest.delete(t)) continue;
+    order.push(t);
+    for(const u of t.under) if(--u.left === 0) ready.push(u);
+  }
+  const lw = clamp(k*0.09, 0.35, 0.9), ink = '#1a1a1a';
+  const shade = (fresh, a) => { const m = a === 2 ? 1 : a === 1 ? 0.93 : 0.84; return hexOf((fresh ? tint : [255,255,255]).map(v => v*(fresh ? m : 1 - (1-m)*0.55))); };
+  const ring = (c, a, r, n) => Array.from({ length:n || 18 }, (_, i) => { const w = i/(n || 18)*2*Math.PI, q = c.slice(); q[(a+1)%3] += Math.cos(w)*r; q[(a+2)%3] += Math.sin(w)*r; return to(q); });
+  for(const t of order){
+    const { lo, hi } = t;
+    if(t.pin){
+      const h = t.pin, c0 = lo.map((v, n) => n === h.a ? (h.s > 0 ? lo[n] : hi[n]) : (v+hi[n])/2), c1 = c0.slice(); c1[h.a] = h.s > 0 ? hi[h.a] : lo[h.a];
+      const a = to(c0), b = to(c1), w = Math.max(h.r*2*k, 1.5);
+      P.line(a, b, { s:ink, w:w + lw*2, butt:true });
+      P.line(a, b, { s:h.bolt ? '#8d959e' : '#d9a25f', w, butt:true });
+      if(h.s*e[h.a] > 0) P.poly(ring(c1, h.a, Math.max(h.r, 0.75/k), 12), { f:h.bolt ? '#8d959e' : '#e8bd84', s:ink, w:lw*0.8 });
+      continue;
+    }
+    const p = t.p, fill = a => t.slab ? '#4a90d9' : shade(t.fresh, a);
+    const cut = p && (p.arc || p.dip);
+    for(let a=0;a<3;a++){
+      const s = e[a] > 0, b = (a+1)%3, c = (a+2)%3, z = s ? hi[a] : lo[a];
+      const pt = (u, v, w) => { const q = [0,0,0]; q[a] = w == null ? z : w; q[b] = u; q[c] = v; return q; };
+      if(cut && a !== p.n) continue;
+      if(!cut){ P.poly([[lo[b],lo[c]],[hi[b],lo[c]],[hi[b],hi[c]],[lo[b],hi[c]]].map(q => to(pt(...q))), { f:fill(a), s:ink, w:lw }); }
+      else {
+        const all = outline({ U:hi[b]-lo[b], V:hi[c]-lo[c], ...pulled({ ...p, lo:p.lo, hi:p.hi }, b, c) }), rim = [];
+        all.forEach((u, i) => {
+          const v = all[(i+1)%all.length];
+          rim.push([u[0], u[1]]);
+          if(u[2]){ const { R, c:o } = arcOf(u, v), w = Math.atan2(u[1]-o[1], u[0]-o[0]), turn = 4*Math.atan(u[2]), N = 10; for(let n=1;n<N;n++) rim.push([o[0]+R*Math.cos(w+turn*n/N), o[1]+R*Math.sin(w+turn*n/N)]); }
+        });
+        const pts = rim.map(q => [q[0]+lo[b], q[1]+lo[c]]), back = s ? lo[a] : hi[a];
+        pts.forEach((u, i) => {                            // the edges that face us, then the face over them
+          const v = pts[(i+1)%pts.length], nx = v[1]-u[1], ny = u[0]-v[0], L = Math.hypot(nx, ny) || 1;
+          if((nx*e[b] + ny*e[c])/L <= 1e-6) return;
+          P.poly([pt(...u), pt(...v), pt(...v, back), pt(...u, back)].map(to), { f:fill(Math.abs(nx*(b === 2 ? 1 : 0) + ny*(c === 2 ? 1 : 0)) > L*0.6 ? 2 : 0), s:fill(0), w:0.2 });
+          P.line(to(pt(...u, back)), to(pt(...v, back)), { s:ink, w:lw });
+          for(const [q, w] of [[u, pts[(i+pts.length-1)%pts.length]], [v, pts[(i+2)%pts.length]]]){   // and across, where it turns a corner
+            const r = q === u ? [u[0]-w[0], u[1]-w[1]] : [w[0]-v[0], w[1]-v[1]];
+            if(Math.abs(r[0]*-ny - r[1]*nx) < Math.abs(r[0]*nx + r[1]*ny)*1.5) P.line(to(pt(...q)), to(pt(...q, back)), { s:ink, w:lw });
+          }
+        });
+        P.poly(pts.map(q => to(pt(...q))), { f:fill(a), s:ink, w:lw });
+      }
+      if(!p) continue;
+      /* what is drilled in it, on the faces we can see */
+      for(const h of t.marks || []) if(h.a === a && h.s*e[a] > 0 && (h.end || Math.abs(h.p[a] + t.off[a] - z) < 1e-3)){
+        const o = h.p.map((v, n) => v + t.off[n]), r = h.r;
+        P.poly(ring(o, a, r), { f:h.kind === 'CAM' ? '#aab1b9' : '#3a3a3a', s:ink, w:lw*0.7 });
+        if(h.kind === 'CAM'){ const u = o.slice(), v = o.slice(); u[b] -= r*0.6; v[b] += r*0.6; P.line(to(u), to(v), { w:lw*0.8 }); }
+      }
+    }
+  }
+  /* can a point on a piece be seen, or is something drawn over it */
+  const seen = (q, t) => { const m = [q[0]*e[0]-q[2]*e[2], q[1]*e[1]-q[2]*e[2], q[0]*e[0]-q[1]*e[1]]; return !order.slice(order.indexOf(t)+1).some(u => u.span.every((s, n) => m[n] > s[0]+E && m[n] < s[1]-E)); };
+  return { to, k, order, seen, lw };
+}
+function saveBooklet(){
+  const J = cutJob();
+  if(!J.flats.length){ say('Nothing here fits the sheet'); return; }
+  say('Drawing the booklet');
+  setTimeout(async () => {
+    try {
+      const pages = booklet();
+      download('malleable-sc1-assembly.pdf', await pdfOf(pages, 'Malleable SC1 assembly'));
+      say(pages.length + ' page booklet out');
+    } catch(err){ console.error(err); say('The booklet could not be drawn'); }
+  }, 30);
+}
+/* ── the pages ── */
+function booklet(){
+  const A = assembly(), { steps, no, J } = A, pages = [], tint = hexOf(tintOf()), FRONT = [1,-1,1];
+  const page = () => { const P = sheetOf(); pages.push(P); return P; };
+  const things = (list, off, fresh) => list.map(p => ({ p, off:off || [0,0,0], fresh, marks:[] }));
+  const D = dowD()/2, camR = CAMD/2;
+  const hw = hardware(), of = k => hw.find(h => h.kind === k);
+  /* what each thing looks like, small */
+  const icon = (P, kind, x, y, z) => {
+    const u = z/24, o = { s:'#1a1a1a', w:0.7 };
+    if(kind === 'dowel'){ P.round(x-11*u, y-3.6*u, 22*u, 7.2*u, 2*u, { f:'#e8bd84', ...o }); for(const d of [-1.6, 0, 1.6]) P.line([x-9*u, y+d*u], [x+9*u, y+d*u], { w:0.35, s:'#a8763a' }); }
+    if(kind === 'bolt'){ P.rect(x-11*u, y-2.2*u, 9*u, 4.4*u, { f:'#aab1b9', ...o }); for(let i=0;i<4;i++) P.line([x-10*u+i*2.2*u, y-2.8*u], [x-9*u+i*2.2*u, y+2.8*u], { w:0.5 }); P.rect(x-2*u, y-3.2*u, 1.6*u, 6.4*u, { f:'#aab1b9', ...o }); P.rect(x-0.4*u, y-1.4*u, 8*u, 2.8*u, { f:'#aab1b9', ...o }); P.rect(x+7.6*u, y-3*u, 3.4*u, 6*u, { f:'#aab1b9', ...o }); }
+    if(kind === 'cam'){ P.circle(x, y, 8.5*u, { f:'#aab1b9', ...o }); P.line([x-4*u, y], [x+4*u, y], { w:1.3 }); P.line([x, y-4*u], [x, y+4*u], { w:1.3 }); P.poly([[x+5*u,y-1.8*u],[x+8*u,y],[x+5*u,y+1.8*u]], { f:'#1a1a1a' }); }
+    if(kind === 'hinge'){ P.circle(x-3*u, y, 7*u, { f:'#d5d9dd', ...o }); P.round(x+1*u, y-3*u, 11*u, 6*u, 1.4*u, { f:'#d5d9dd', ...o }); P.circle(x-3*u, y, 3*u, { ...o }); }
+    if(kind === 'plate'){ P.round(x-9*u, y-2.6*u, 18*u, 5.2*u, 1.4*u, { f:'#d5d9dd', ...o }); P.round(x-3*u, y-8*u, 6*u, 16*u, 1.4*u, { f:'#d5d9dd', ...o }); P.circle(x, y-5.4*u, 1.2*u, { f:'#1a1a1a' }); P.circle(x, y+5.4*u, 1.2*u, { f:'#1a1a1a' }); }
+    if(kind === 'glide'){ P.round(x-8*u, y-5.5*u, 16*u, 11*u, 2.4*u, { f:'#4a90d9', ...o }); P.circle(x, y, 1.7*u, { f:'#ffffff', ...o }); }
+    if(kind === 'cap'){ P.circle(x, y, 8*u, { f:'#ffffff', ...o }); P.circle(x, y, 5.4*u, { ...o, w:0.4 }); }
+    if(kind === 'key'){ P.path([['M',x-9*u,y-6*u],['L',x-9*u,y+4*u],['L',x+9*u,y+4*u]], { s:'#1a1a1a', w:3.4*u+1 }); P.path([['M',x-9*u,y-6*u],['L',x-9*u,y+4*u],['L',x+9*u,y+4*u]], { s:'#aab1b9', w:3.4*u-0.4 }); }
+    if(kind === 'driver'){ P.round(x-12*u, y-3.4*u, 11*u, 6.8*u, 2.4*u, { f:'#d9604a', ...o }); P.rect(x-1*u, y-1*u, 12*u, 2*u, { f:'#aab1b9', ...o }); }
+    if(kind === 'mallet'){ P.rect(x-1.4*u, y-2*u, 2.8*u, 13*u, { f:'#e8bd84', ...o }); P.round(x-8*u, y-9*u, 16*u, 8*u, 1.6*u, { f:'#5a5a5a', ...o }); }
+  };
+  const foot = P => { P.text(PM, PH-24, 'Malleable SC1', 8, { c:'#888' }); P.text(PW-PM, PH-24, String(pages.length), 9, { a:'e', b:true }); };
+  const heading = (P, t, sub) => { P.text(PM, PM+20, t, 24, { b:true }); if(sub) P.text(PM, PM+38, sub, 10.5, { c:'#555' }); };
+
+  /* the cover */
+  { const P = page();
+    P.text(PM, 78, 'Malleable SC1', 34, { b:true });
+    P.text(PM, 100, 'Assembly', 15, { c:'#555' });
+    picture(P, { x:PM+10, y:150, w:PW-2*PM-20, h:460 }, things(parts, null, true), FRONT);
+    P.text(PM, PH-78, inch(S.W) + ' × ' + inch(S.D) + ' × ' + inch(S.H) + ' in', 13, { b:true });
+    P.text(PM, PH-60, mm(S.W) + ' × ' + mm(S.D) + ' × ' + mm(S.H) + ' mm', 11, { c:'#555' });
+    P.text(PW-PM, PH-78, steps.length + ' steps', 13, { a:'e', b:true });
+    P.text(PW-PM, PH-60, parts.length + ' pieces', 11, { a:'e', c:'#555' }); }
+
+  /* tools, hardware, and how the cam works */
+  { const P = page(); heading(P, 'Before you start', 'Count everything first. No glue: it all comes apart again.');
+    let y = 112; P.text(PM, y, 'You need', 13, { b:true }); y += 32;
+    [['driver','Screwdriver, PZ2'],['key','Hex key, 4 mm'],['mallet','Rubber mallet'],[null,'Two people for the frame']].forEach(([k, t], i) => { const x = PM + i*126; if(k) icon(P, k, x+14, y-4, 26); else { for(const d of [0, 13]){ P.circle(x+8+d, y-12, 4, { s:'#1a1a1a', w:0.9, f:'#fff' }); P.path([['M',x+2+d,y+6],['C',x+2+d,y-10,x+14+d,y-10,x+14+d,y+6],['Z']], { s:'#1a1a1a', w:0.9, f:'#fff' }); } } P.text(x+(k ? 32 : 34), y, t, 9.5); });
+    y += 46; P.text(PM, y, 'In the bag', 13, { b:true }); y += 12;
+    for(const h of hw){ y += 27; icon(P, h.kind, PM+18, y-4, 26); P.text(PM+46, y, h.qty + ' ×', 12, { b:true }); P.text(PM+92, y, h.name[0].toUpperCase() + h.name.slice(1), 11); P.text(PW-PM, y, h.no, 10, { a:'e', c:'#555' }); P.line([PM, y+10], [PW-PM, y+10], { s:'#ddd', w:0.5 }); }
+    if(J.hinges){ y += 24; P.text(PM+46, y, 'and the screws that come with the hinges and plates', 9.5, { c:'#555' }); }
+    y += 48; P.text(PM, y, 'How every joint shuts', 13, { b:true }); y += 16;
+    const w = (PW-2*PM-36)/4, hh = 112;
+    ['Screw the bolt into the small hole, up to its collar.','Push the cam into the large hole, arrow to the edge.','Put the dowels in dry and push the two together.','Turn the cam clockwise, about half a turn, till it is tight.'].forEach((t, i) => {
+      const x = PM + i*(w+12), o = { s:'#1a1a1a', w:0.9 }, cy = y + 58, wood = '#f3ead2', gap = i === 2 ? 9 : i === 3 ? 0 : 22;
+      P.round(x, y, w, hh, 6, { s:'#bbb', w:0.8 });
+      const fx = x+18, bx = fx+18+gap;
+      P.rect(fx, cy-34, 18, 68, { f:'#e6d9b8', ...o });                                 // the face, and the end that meets it
+      P.path([['M',x+w-8,cy-15],['L',bx,cy-15],['L',bx,cy+15],['L',x+w-8,cy+15]], { f:wood, ...o });
+      const cx = bx+26;
+      P.rect(bx, cy-3.6, 20, 7.2, { f:'#fff', s:'#1a1a1a', w:0.5 });
+      const bolt = i === 0 ? 7 : 0;
+      P.rect(fx+7+bolt, cy-2.2, 11, 4.4, { f:'#aab1b9', ...o }); P.rect(fx+18+bolt, cy-1.4, i === 0 ? 14 : 23, 2.8, { f:'#aab1b9', ...o });
+      if(i) P.circle(cx, cy, 8.2, { f:'#aab1b9', ...o }); else P.circle(cx, cy, 8.2, { f:'#fff', s:'#1a1a1a', w:0.7, dash:[2,2] });
+      if(i > 1) P.rect(fx+18+(i === 2 ? 20 : 20), cy-2.4, 4, 4.8, { f:'#6e7780', s:'#1a1a1a', w:0.5 });
+      if(i){ const v = i === 3 ? 0.9 : 0, c = Math.cos(v)*5, s = Math.sin(v)*5; P.line([cx-c, cy-s], [cx+c, cy+s], { w:1.4 }); if(i < 3) P.poly([[cx-8.2,cy],[cx-4.6,cy-2.4],[cx-4.6,cy+2.4]], { f:'#1a1a1a' }); }
+      if(i === 3){ P.path([['M',cx-9,cy-21],['C',cx-2,cy-27,cx+9,cy-26,cx+13,cy-17]], { s:'#d33', w:1.8 }); P.poly([[cx+15.6,cy-10.5],[cx+9,cy-16],[cx+17,cy-18.6]], { f:'#d33' }); }
+      if(i === 2){ P.line([bx+42, cy-24], [bx+22, cy-24], { s:'#d33', w:1.8 }); P.poly([[bx+14,cy-24],[bx+23,cy-28],[bx+23,cy-20]], { f:'#d33' }); }
+      P.circle(x+12, y+12, 8, { f:'#111' }); P.text(x+12, y+15.5, String(i+1), 10, { a:'m', b:true, c:'#ffffff' });
+      P.words(x, y+hh+14, t, 9, w);
+    });
+    y += hh + 66;
+    [['In colour: what is new in this step. White: what you have already built.', 0], ['Red dashes: a cam on the side you cannot see. Turn it from there.', 1], ['A number in a circle is a piece. It has the same number on the cut sheet.', 2]].forEach(([t, k], i) => { const q = y + i*24;
+      if(!k) P.rect(PM+4, q-9, 16, 11, { f:tint, s:'#1a1a1a', w:0.7 }); if(k === 1) P.circle(PM+12, q-3, 6, { s:'#d33', w:0.9, dash:[1.8,1.6] }); if(k === 2){ P.circle(PM+12, q-3, 7, { f:'#fff', s:'#111', w:0.8 }); P.text(PM+12, q, '1', 8.5, { a:'m', b:true }); }
+      P.text(PM+32, q, t, 10); });
+    foot(P); }
+
+  /* every piece, all to one scale on a page */
+  { const G = J.groups.map(g => ({ g, p:[...J.flats, ...J.big].find(q => q.no === g.no).p })), per = 12;
+    for(let i=0;i<G.length;i+=per){
+      const P = page(), some = G.slice(i, i+per); heading(P, 'The pieces', 'The number is on the cut sheet too. Finished sizes, in inches.');
+      const w = (PW-2*PM)/3, h = 154;
+      const size = Math.max(...some.map(({ p }) => { const d = p.hi.map((v,k) => v-p.lo[k]); return Math.max((d[0]+d[1])/Math.SQRT2/(w-24), (d[0]+d[1]+2*d[2])/Math.sqrt(6)/88); }));
+      some.forEach(({ g, p }, j) => {
+        const x = PM + j%3*w, y = 100 + Math.floor(j/3)*h;
+        picture(P, { x:x+8, y:y, w:w-24, h:88 }, things([p], null, true), FRONT, { most:Math.max(1/size, 0.7) });
+        P.circle(x+16, y+107, 10, { f:'#111' }); P.text(x+16, y+111, String(g.no), 10.5, { a:'m', b:true, c:'#ffffff' });
+        P.text(x+32, y+105, g.qty + ' × ' + g.name, 10, { b:true }); P.text(x+32, y+117, trim(Math.max(g.fU, g.fV), 2) + ' × ' + trim(Math.min(g.fU, g.fV), 2), 9, { c:'#555' });
+      });
+      foot(P);
+    } }
+
+  /* the steps */
+  const words = { frame:['1', 'The frame', 'Inside out: what is in the middle first, the two sides last.'],
+    doors:[A.doors.length ? '2' : '', 'The doors', 'With the frame standing where it is going to stay.'],
+    drawers:[A.doors.length ? '3' : '2', 'The drawers', 'Build them all, then slide them in last.'] };
+  let slot = 1, P = null, part = '', last = null;
+  const born = new Map(); steps.forEach((s, i) => s.mated.forEach(j => born.set(j, i)));
+  steps.forEach((s, i) => {
+    const big = s.still.length + s.moved.reduce((a,m) => a + m.parts.length, 0) > 16, open = s.part !== part;
+    if(open || !P || slot > 0 && (slot > 1 || big)){ P = page(); slot = 0; foot(P); }
+    let top = PM, bottom = big ? PH-52 : slot ? PH-52 : PH/2 - 4;
+    if(slot) top = PH/2 + 14;
+    if(open){ const [n, a, b] = words[s.part]; part = s.part; last = null; P.rect(0, 0, PW, 62, { f:tint }); P.text(PM, 38, n + '  ' + a, 22, { b:true }); P.text(PW-PM, 37, b, 9.5, { a:'e', c:'#333' }); top = 76; if(!big) bottom = PH/2 + 10; }
+    else if(slot && steps[i-1] && steps[i-1].part !== part) top = PH/2 + 14;
+    if(slot){ if(P.low) top = P.low + 14; P.line([PM, top-8], [PW-PM, top-8], { s:'#ccc', w:0.6 }); }
+    P.low = bottom; slot = big ? 2 : slot + 1;
+
+    /* seen from whichever corner shows the most of what is to be joined */
+    const c = [0,0,0]; let eye = FRONT, best = -1;
+    for(const e of s.under ? [[1,-1,-1]] : s.rear ? [[1,1,1]] : s.plates || s.far ? [FRONT] : [FRONT, [-1,-1,1], [1,1,1], [-1,1,1]]){
+      let v = e === FRONT ? 0.6 : e[1] < 0 ? 0.4 : 0;
+      for(const j of s.mated) if(j.cams.length) v += (j.s*e[j.a] > 0 ? 1 : 0)*(j.a === 2 ? 0 : 1) + (j.side*e[j.by.n] > 0 ? 1 : 0);
+      if(v > best){ best = v; eye = e; }
+    }
+    /* apart by enough to see the dowels in the gap */
+    const all = [...s.still, ...s.moved.flatMap(m => m.parts)], ext = [0,1,2].map(k => Math.max(...all.map(p => p.hi[k])) - Math.min(...all.map(p => p.lo[k])));
+    const gap = clamp(Math.max(...ext)*0.13, 2.6, 9)*(s.far || 1), offs = s.moved.map(m => m.dir.map(v => v*gap)), move = new Map();
+    s.moved.forEach((m, j) => m.parts.forEach(p => move.set(p, offs[j])));
+    const off = p => move.get(p) || c, fresh = new Set(s.fresh), set = new Set(all), T = [];
+    for(const p of all) if(!(s.hide || []).includes(p)){
+      const marks = [];
+      for(const h of p.bores) if(h.kind !== 'CAM') marks.push({ ...h, r:h.d/2 });
+      for(const j of joints) if(j.into === p || j.by === p){
+        const now = s.mated.includes(j), later = !(born.get(j) < i) || !set.has(j.into) || !set.has(j.by);
+        if(j.by === p && j.locks) for(const q of j.locks) marks.push({ p:q, a:p.n, s:j.side, r:camR, kind:now || !later ? 'CAM' : 'HOLE' });
+        if(!later || now && j.into === p) continue;
+        if(j.into === p){ for(const q of j.pins) marks.push({ p:q, a:j.a, s:j.s, r:D }); for(const q of j.cams) marks.push({ p:q, a:j.a, s:j.s, r:BOLT.d/2 }); }
+        else for(const q of [...(now ? [] : j.pins), ...j.cams]) marks.push({ p:q, a:j.a, s:-j.s, r:D, end:true });
+      }
+      T.push({ p, off:off(p), fresh:fresh.has(p), marks });
+      if(p.pads && (s.glides || s.far)) for(const g of p.pads) T.push({ slab:g, off:off(p) });
+    }
+    for(const j of s.mated){
+      const a = j.a, bar = (q, s, len, r, bolt, o) => { const lo = q.map(v => v-r), hi = q.map(v => v+r); lo[a] = s > 0 ? q[a] : q[a]-len; hi[a] = s > 0 ? q[a]+len : q[a]; T.push({ pin:{ lo, hi, a, s, r, bolt }, off:o }); };
+      for(const q of j.pins) bar(q, -j.s, dowIn(), D, false, off(j.by));
+      for(const q of j.cams) bar(q, j.s, BOLT.reach, 0.11, true, off(j.into));
+    }
+    const side = 118, V = { x:PM+side, y:top+40, w:PW-2*PM-side-4, h:bottom-top-54 };
+    const view = picture(P, V, T, eye);
+    /* where a cam is, when it is on the side away from us */
+    for(const j of s.mated) if(j.locks && j.side*eye[j.by.n] < 0) for(const q of j.locks){
+      const o = off(j.by), n = j.by.n;
+      P.poly(Array.from({ length:16 }, (_, m) => { const w = m/16*2*Math.PI, u = q.map((v, k) => v+o[k]); u[(n+1)%3] += Math.cos(w)*camR; u[(n+2)%3] += Math.sin(w)*camR; return view.to(u); }), { s:'#d33', w:0.7, dash:[1.6,1.4] });
+    }
+    /* which way it goes */
+    for(let m=0;m<s.moved.length && s.moved.length < 9;m++){
+      const M = s.moved[m], lo = [0,1,2].map(k => Math.min(...M.parts.map(p => p.lo[k]))), hi = [0,1,2].map(k => Math.max(...M.parts.map(p => p.hi[k]))), ax = M.dir.findIndex(v => v);
+      const f0 = lo.map((v, k) => (v+hi[k])/2); f0[ax] = M.dir[ax] > 0 ? hi[ax]+gap : lo[ax]-gap;
+      const f1 = f0.slice(), len = 30/view.k; f0[ax] += M.dir[ax]*(len*1.25); f1[ax] += M.dir[ax]*len*0.15;
+      const a = view.to(f0), b = view.to(f1), L = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1, ux = (b[0]-a[0])/L, uy = (b[1]-a[1])/L;
+      P.line(a, [b[0]-ux*6, b[1]-uy*6], { s:'#d33', w:2.4 }); P.poly([b, [b[0]-ux*9-uy*4.6, b[1]-uy*9+ux*4.6], [b[0]-ux*9+uy*4.6, b[1]-uy*9-ux*4.6]], { f:'#d33' });
+    }
+    /* a number on each new piece, where one can be seen */
+    if(!s.far) for(const t of view.order) if(t.p && t.fresh){
+      let put = null;
+      for(const a of [2,1,0]) for(const u of [0.5,0.3,0.7,0.15,0.85]) for(const v of [0.5,0.3,0.7,0.15,0.85]) if(!put){
+        const q = [0,0,0], b = (a+1)%3, d = (a+2)%3; q[a] = eye[a] > 0 ? t.hi[a] : t.lo[a]; q[b] = t.lo[b]+(t.hi[b]-t.lo[b])*u; q[d] = t.lo[d]+(t.hi[d]-t.lo[d])*v;
+        if(a === t.p.n && view.seen(q, t)) put = view.to(q);
+      }
+      if(put){ P.circle(put[0], put[1], 7, { f:'#fff', s:'#111', w:0.8 }); P.text(put[0], put[1]+3, String(no.get(t.p)), 8.5, { a:'m', b:true }); }
+    }
+    /* the step, what it takes, and what to do */
+    P.text(PM, top+30, String(i+1), 34, { b:true });
+    P.words(PM+side-54, top+16, s.title, 11.5, PW-2*PM-side-40);
+    let y = top + 52;
+    if(s.n > 1){ P.round(PM, y, 74, 20, 10, { f:'#111' }); P.text(PM+37, y+14, 'Make ' + s.n, 10.5, { a:'m', b:true, c:'#ffffff' }); y += 30; }
+    const turned = last && last.join() !== eye.join(); last = eye;
+    if(turned || s.under){ P.path([['M',PM+3,y+9],['C',PM+3,y-3,PM+21,y-3,PM+21,y+7]], { s:'#1d6fd1', w:1.8 }); P.poly([[PM+21,y+14],[PM+16.5,y+6],[PM+25.5,y+6]], { f:'#1d6fd1' }); P.text(PM+32, y+11, s.under ? 'From below' : eye[1] > 0 ? 'From the back' : 'Turned', 9, { c:'#1d6fd1' }); y += 24; }
+    const cams = s.mated.reduce((a,j) => a + j.cams.length, 0), pins = s.mated.reduce((a,j) => a + j.pins.length, 0);
+    const need = [['dowel', pins], ['bolt', cams], ['cam', cams], ['hinge', s.hinges || 0], ['plate', s.plates || 0], ['glide', s.glides || 0]].filter(q => q[1]);
+    if(need.length){ P.round(PM, y, 82, need.length*23+8, 6, { s:'#999', w:0.8 }); need.forEach(([k, n], m) => { icon(P, k, PM+22, y+15+m*23, 22); P.text(PM+44, y+19+m*23, n + ' ×', 11, { b:true }); }); y += need.length*23 + 18; }
+    if(cams){ icon(P, 'key', PM+14, y+8, 20); P.text(PM+30, y+7, 'Then turn', 8.5); P.text(PM+30, y+17, cams + (cams > 1 ? ' cams' : ' cam') + ' tight', 8.5, { b:true }); y += 32; }
+    const kinds = new Map(); if(!s.far) for(const p of s.fresh) kinds.set(no.get(p), [p, ((kinds.get(no.get(p)) || [0,0])[1]) + 1]);
+    for(const [k, [p, n]] of [...kinds].sort((a,b) => a[0]-b[0])){
+      if(y > bottom-34) break;
+      picture(P, { x:PM, y, w:44, h:28 }, things([p], null, true), FRONT, { most:3 });
+      P.circle(PM+56, y+13, 7, { f:'#fff', s:'#111', w:0.8 }); P.text(PM+56, y+16, String(k), 8.5, { a:'m', b:true }); P.text(PM+68, y+17, n + ' ×', 10, { b:true }); y += 34;
+    }
+  });
+
+  /* and when it is done */
+  { const P = page(); heading(P, 'Finish');
+    picture(P, { x:PM+40, y:90, w:PW-2*PM-80, h:330 }, things(parts, null, true), FRONT);
+    let y = 460; const say = (b, t) => { P.text(PM, y, b, 12.5, { b:true }); y += 17; y += P.words(PM, y, t, 10.5, PW-2*PM, { c:'#333' }) + 14; };
+    say('Fix it to the wall', (S.H >= 27 ? 'This one is tall enough to tip when its drawers and doors are open. Fasten it to a stud with an anti-tip strap before anything goes in it.' : 'If a child could climb on it, fasten it to a stud with an anti-tip strap. Open one drawer at a time.'));
+    if(A.doors.length) say('Line up the doors', 'The two screws on each hinge move the door sideways and in and out. Set an even 1/16 in all round.');
+    if(of('cap')) say('Cover the cams', 'Press a cap on each cam that still shows: there are ' + of('cap').qty + '.');
+    say('Go round again', 'Check every cam after a week and turn any that has slackened. Do not force one past its stop: it will strip the board.');
+    if(A.sets.length) say('The drawers', 'The tall back slides along the panel above and keeps a drawer level when it is out. Nothing stops it coming all the way out, so keep a hand under it.');
+    say('Taking it apart', 'Do the steps backwards. Half a turn anticlockwise lets each cam go.');
+    foot(P); }
+  return pages;
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -2438,17 +3014,20 @@ function buildPanel(){
   const st = sect('Stock');
   const setSheet = k => () => { S.sheet = k; settle(); done(SHEETS[k].name + ' sheets'); };
   seg(st, 'sheet', 'Sheet', Object.keys(SHEETS).map(k => [SHEETS[k].name, k, setSheet(k)]));
+  seg(st, 'band', 'Edge band', BANDS.map(([k, v]) => [k, v, () => { S.band = v; done(k + ' edge band'); }]));
   figure(st, 't', 'Thickness, measured', 'in', () => S.t, setThick);
   const list = el('div','cuts'); list.id = 'cuts'; st.appendChild(list);
   const hs = el('p','hint',''); hs.id = 'h-cut'; st.appendChild(hs);
 
   const s3 = sect('Out'), g2 = el('div','grid2');
   button(g2, 'Cut file', saveDXF, 'DXF, in inches: every sheet laid out, holes and cuts on their own layers');
+  button(g2, 'Booklet', saveBooklet, 'PDF: how to put this one together, step by step');
   button(g2, 'Sheet', saveSVG, 'SVG: the drawing, the pieces and the layout');
   button(g2, 'PNG', savePNG);
   s3.appendChild(g2);
   s3.appendChild(el('p','hint','The cut file is DXF in inches. A router cuts the outlines and drills the faces. The holes in the ends are ' +
     'marked on an EDGE_BORE layer, one line each: those want a horizontal borer or a dowelling jig, centred on the thickness. ' +
+    'Outlines are cut size, smaller than the finished piece by the band on every edge marked EDGE_BAND. If your edgebander pre-mills, add what it takes off. ' +
     'Pieces drilled on both faces get a second drawing for face B: drill that first, flip the sheet on its long edge, then do face A and the outlines.'));
   syncPanel();
 }
@@ -2471,7 +3050,7 @@ function syncPanel(){
   $('b-rm').textContent = eg ? 'Remove ' + edgeWord(eg.n) : sb ? 'Remove compartment' : 'Remove chamber';
   const all = leaves(), dr = all.filter(n => n.dr).length;
   pick('all', dr === all.length ? true : dr === 0 ? false : null);
-  pick('pull', S.pull); pick('back', S.back); pick('sheet', S.sheet);
+  pick('pull', S.pull); pick('back', S.back); pick('sheet', S.sheet); pick('band', S.band);
   pick('view', S.plan ? 'plan' : S.face || (atIso() ? 'iso' : null));
   const shape = n => n.kids ? n.dir + '(' + n.kids.map(shape).join() + ')' : (n.dr ? 'd' : 'o') + (n.in ? '+' : '');
   [...$('presets').children].forEach((b,i) => {
@@ -2510,11 +3089,10 @@ function syncPanel(){
       '</span><i>×' + q.qty + '</i><b>' + trim(q.U) + ' × ' + trim(q.V) + '</b></div>').join('');
     const area = J.flats.reduce((a,q) => a + q.U*q.V, 0), tot = J.sheets.length*stock().L*stock().W;
     const wideFit = (stock().W - 2*EDGE - GAP)/2;
-    $('h-cut').innerHTML = J.sheets.length + (J.sheets.length === 1 ? ' sheet, ' : ' sheets, ') + (tot ? Math.round(area/tot*100) : 0) + '% used. ' + J.dowels + ' dowels, ' + dowMM() + ' × 30 mm.' +
-      (J.rolls ? ' ' + J.rolls + ' bearings, 1/8 in, under the drawer sides.' : '') +
-      (J.hinges ? ' ' + J.hinges + ' concealed hinges, inset, 35 mm cup.' : '') +
+    $('h-cut').innerHTML = J.sheets.length + (J.sheets.length === 1 ? ' sheet, ' : ' sheets, ') + (tot ? Math.round(area/tot*100) : 0) + '% used.' +
+      ' Sizes are as cut, before the band goes on.<br>' + hardware().map(h => h.qty + ' × ' + h.name + ', ' + h.no).join('<br>') + '.' +
       (J.unhung ? ' <b>' + J.unhung + '</b>' : '') +
-      (stock().W === 48 && S.D > wideFit + 1e-6 ? ' At ' + inch(wideFit) + ' in deep or less, two panels fit across a sheet.' : '') +
+      (stock().W === 49 && S.D > wideFit + 1e-6 ? ' At ' + inch(wideFit) + ' in deep or less, two panels fit across a sheet.' : '') +
       (J.big.length ? ' <b>' + J.big.length + (J.big.length > 1 ? ' pieces are' : ' piece is') + ' larger than the sheet and will not be in the cut file.</b> Split the chamber, or use the bigger sheet.' : '');
     $('st-sheets').textContent = J.sheets.length + ' × ' + stock().name;
   }
