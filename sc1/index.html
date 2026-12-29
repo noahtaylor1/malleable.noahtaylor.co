@@ -2189,6 +2189,7 @@ viewEl.addEventListener('pointerdown', e => {
   }
   dragging = true;
 });
+const SQUARE = 8*RAD; let squareAt = -1e9;
 const lift = e => { if(touches.delete(e.pointerId) && touches.size < 2) pinch = null; };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
 addEventListener('pointermove', e => {
@@ -2207,9 +2208,13 @@ addEventListener('pointermove', e => {
   drag.moved = Math.max(drag.moved, Math.hypot(dx,dy));
   if(drag.moved <= 3) return;
   if(drag.kind === 'orbit'){
-    if(S.face || S.plan){ S.face = null; S.plan = false; sync(); }
     S.az = drag.az + dx*0.008;
     S.el = clamp(drag.el + dy*0.006, -8*RAD, 88*RAD);
+    /* nearly head on, it squares up to the front; Alt leaves it be */
+    const front = Math.round(S.az/(2*Math.PI))*2*Math.PI;
+    const face = !e.altKey && Math.abs(S.az-front) < SQUARE && Math.abs(S.el) < SQUARE ? 'F' : null;
+    if(face){ S.az = front; S.el = 0; }
+    if(face !== S.face || S.plan){ S.face = face; S.plan = false; squareAt = performance.now(); sync(); }
     /* step back if turning it would run it off the paper */
     if(!userFramed) S.scale = Math.max(S.scale, fitOf(bounds(), S.az, S.el).scale*0.86);
     return;
@@ -3503,7 +3508,7 @@ function frame(t){
   coarse = moving && (coarse || slow >= 3); wasMoving = moving;
   haul();
   resize();
-  const tau = orbit ? 0.02 : 0.12, near = hand ? handTau : 0.05;
+  const tau = orbit ? (t - squareAt < 250 ? 0.05 : 0.02) : 0.12, near = hand ? handTau : 0.05;
   A.az = ease(A.az, S.az, dt, tau); A.el = ease(A.el, S.el, dt, tau);
   for(const k of ['scale','tx','ty','tz']) A[k] = near ? ease(A[k], S[k], dt, near) : S[k];
   if(going.size) glide(Math.max(dt, gone));     // by the clock, however slow the frames
