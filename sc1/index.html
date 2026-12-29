@@ -275,20 +275,23 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
    and half in the face of the other, all of them blind.
 
    IT GOES TOGETHER BY HAND and comes apart again: no glue. The dowels go
-   in dry and only say where things go. What pulls a joint shut is a cam
-   in the end of the one piece turning on a bolt in the face of the other,
-   and they take two of the places a dowel would have had: the two outer ones,
-   an inch and a quarter in from the front and from the back, where a hand
-   gets to them. The drawer bottoms and whatever is inside a chamber are
-   held by the pieces round them and have dowels only.
+   in dry and only say where things go. What pulls a joint shut is a
+   connector lying in a bore in the end of the one piece, with a screw on
+   the front of it and a gear in the middle: a driver in the face of the piece
+   turns the gear, and the screw runs into the face of the other. They
+   take two of the places a dowel would have had, the two outer ones. The
+   drawer bottoms and whatever is inside a chamber are held by the pieces
+   round them and have dowels only.
 
-   THE BACK GOES ON LAST, so until then every cam at the rear is reached
-   from behind. The two sides and the top are the full depth; everything
-   between them, and the bottom, stops short by the thickness of the back,
-   which stands in that space on their back edges. It is one piece over as many chambers as
-   the sheet will give, going round any that stand open, and it parts, if it has
-   to, on a panel. It has pegs along its top and goes up onto them, and
-   then it is screwed to the edges of the shelves and the dividers.
+   THE BACK GOES ON FIRST, with the top and the left side; then the shelves
+   from the left, screwed through the back as they come, and the right side
+   last. So nothing at the rear can be reached from inside. A shelf has its
+   connector at the front only, and the back has its own, up into the top and out
+   into both sides, turned from behind. The two sides and the top are the full
+   depth; everything between them, and the bottom, stops short by the
+   thickness of the back, which stands in that space. It is one piece over
+   as many chambers as the sheet will give, going round any that stand
+   open, and it parts, if it has to, on a panel.
 
    IT IS EDGE-BANDED MELAMINE. Every size in here is the finished one, band
    and all; what is cut is smaller by the band on each edge that has one.
@@ -402,21 +405,20 @@ const CUP    = { d:35/IN, deep:13/IN, edge:22.5/IN };
 const PLATE  = { d:5/IN,  deep:12/IN, gap:32/IN, back:38.5/IN };
 const HINGE  = { cup:'Blum 71B3750', plate:'Blum 175H7100' };
 
-/* THE CAM, a Hafele Minifix 15. The bolt screws into a 5 mm hole in the
-   face: thread 11 mm, so 13 deep. It reaches 24 mm down an 8 mm bore in
-   the end, the same bore a dowel has, to the middle of a 15 mm hole with
-   the cam in it. The cam goes by the thickness of the board. The depths
-   are the maker's, 14.0 +0.5 and so on, aimed at the middle. */
+/* THE CONNECTOR, an Italiana Ferramenta Target J10. The body lies in a 10 mm
+   bore 40 deep in the middle of the end, its screw 8 mm proud, for a 5 mm
+   hole 9 deep in the face it meets. The pinion that turns it goes in
+   through a 10 mm hole in the face, 20 back from the end, down to the
+   bore. All as the maker draws it. The pinion goes by the board. */
 /* the screw that holds the back on: 7 x 50, flat head, 4 mm hex, in a 5 mm hole */
-const SCREW = { no:'264.43.160', d:7/IN, long:50/IN, pilot:5/IN, gap:8, room:1/32 };
-const BOLT = { no:'262.27.921', d:5/IN, deep:13/IN, reach:24/IN };
-const CAMS = [{ no:'262.26.535', from:18.5/IN, mm:19, deep:14.25/IN },
-              { no:'262.26.534', from:17/IN,   mm:18, deep:13.75/IN },
-              { no:'262.26.533', from:0,       mm:16, deep:12.75/IN }];
-const CAP = '262.24.751';      // over a cam that would show
-const CAMD = 15/IN;
-const camOf = () => CAMS.find(c => S.t >= c.from - 1e-6);
-const THIN = 0.61, THICK = 0.80;   // the board those three cover
+const SCREW = { no:'264.43.160', d:7/IN, long:50/IN, pilot:5/IN, gap:8 };
+const BOLT = { no:'21803160ZN', d:5/IN, deep:9/IN, tip:8/IN, bore:10/IN, long:40/IN, reach:20/IN };
+const CAMS = [{ no:'21821320YA', from:17.9/IN, mm:'18 to 19' },
+              { no:'21821300YA', from:0,       mm:'15 to 16' }];
+const CAP = '21893000AB';      // over a pinion that would show
+const CAMD = 10/IN;
+const camOf = () => CAMS.find(c => S.t >= c.from - 1e-6), camDeep = () => S.t/2;
+const THIN = 0.61, THICK = 0.80;   // the board the pinions are made for
 /* the edge band: what is rolled on after, on every edge that shows */
 const BANDS = [['0.018 in', 0.018], ['1 mm', 1/IN], ['2 mm', 2/IN]];
 const HINGET = 5/8;            // the thinnest door a cup will go into
@@ -573,18 +575,19 @@ let joints = [], rear = 0;                 // rear: as far back as the shelves a
 let parts = [], cells = [], subs = [], spans = 0;      // subs: the compartments inside
 const parted = (name, role, n, g, lo, hi, x) =>
   Object.assign({ name, role, n, g, lo, hi, holes:[], ends:[], bores:[], slots:[], leaf:0, node:0, i:0, off:[0,0,0] }, x || {});
+const tapped = (p, a, s) => ({ p, a, s, cam:true, kind:'J10', d:BOLT.bore, deep:BOLT.long });
 /* the end of 'by' stands against a face of 'into' */
 function join(into, by){
   const a = into.n, k = 3 - a - by.n;                  // through the face, and along the joint
   const s = (by.lo[a]+by.hi[a]) > (into.lo[a]+into.hi[a]) ? 1 : -1;
   /* nothing goes where the back is going to stand */
   const lo = Math.max(into.lo[k], by.lo[k]), hi = Math.min(into.hi[k], by.hi[k], k === 1 ? rear : 1e9), len = hi-lo;
-  /* which joints are pulled shut by cams; a leg too short for one is not */
-  const deep = ['top','bottom','div'].includes(by.role) || by.role === 'leg' && len > 8 && by.hi[2]-by.lo[2] >= 1.5;
+  /* which joints have connectors; a leg too short for one has not */
+  const deep = ['top','bottom','div'].includes(by.role) || by.role === 'leg' && len > 8 && by.hi[2]-by.lo[2] >= 1.8;
   const cams = deep || by.role === 'dside';
-  /* a drawer's bottom keeps clear of the cams in its sides */
-  const m = by.role === 'dbot' && into.role === 'dside' ? 1.75 : Math.min(INSET, len/4);
-  const n = Math.max(deep ? 4 : 2, Math.ceil((len-2*m)/(by.role === 'back' ? PITCH*2 : PITCH))+1);
+  /* a drawer's bottom keeps clear of the connectors in its sides */
+  const m = by.role === 'dbot' && into.role === 'dside' ? 1.85 : Math.min(INSET, len/4);
+  const n = Math.max(deep ? 4 : 2, Math.ceil((len-2*m)/PITCH)+1);
   const both = into.role === 'div' || into.role === 'bottom', shift = s > 0 ? 0 : 0.5;
   const at = [];
   /* a divider inside a drawer can be too low for the grid, so what meets
@@ -608,24 +611,56 @@ function join(into, by){
   }
   /* along the depth of the case, the one at either end; up the side of a
      drawer, from the top, over where its bottom comes in */
-  const top = at.length-1, lock = !cams ? [] : deep ? [0, top] : len < 6 ? [top] : [top, top-1];
+  /* one too short to take a bore from both ends has one from each, apart */
+  const top = at.length-1, stub = by.hi[a]-by.lo[a] < 2*BOLT.long + 0.15;
+  const lock = !cams ? [] : deep ? (stub && by.role === 'div' ? [s > 0 ? 0 : top] : [0, top]) : len < 6 ? [top] : [top, top-1];
   const J = { into, by, a, s, pins:[], cams:[] };
   at.forEach((v, i) => {
     const p = [0,0,0], cam = lock.includes(i);
     p[a] = s > 0 ? into.hi[a] : into.lo[a]; p[k] = v; p[by.n] = (by.lo[by.n]+by.hi[by.n])/2;
     into.holes.push(cam ? { p, a, s, kind:'BOLT', d:BOLT.d, deep:BOLT.deep } : { p, a, s });
-    by.ends.push(cam ? { p, a, s, cam } : { p, a, s });
+    by.ends.push(cam ? tapped(p, a, s) : { p, a, s });
     J[cam ? 'cams' : 'pins'].push(p);
   });
   joints.push(J);
 }
-/* The face each cam is let into: under a shelf or a deck; inside a drawer,
-   if there is room over its bottom and to get a key in, or else outside;
+/* The back against the panel over it or beside it: connectors all along,
+   and a dowel between each two. Beside, they keep below the bores that go up. */
+function joinBack(into, p, y){
+  const a = into.n, k = 2-a, s = p.lo[a] + p.hi[a] > into.lo[a] + into.hi[a] ? 1 : -1, J = { into, by:p, a, s, pins:[], cams:[] };
+  const lo = p.lo[k] + INSET, hi = p.hi[k] - (a ? INSET : 2.25), n = Math.max(1, Math.ceil((hi-lo)/(PITCH*2.5)));
+  const put = (v, cam) => {
+    for(let i=0;i<30;i++){
+      const q = [0,y,0], w = v + (i%2 ? 1 : -1)*Math.ceil(i/2)*0.1; q[a] = s > 0 ? into.hi[a] : into.lo[a]; q[k] = w;
+      const e = cam ? tapped(q, a, s) : { p:q, a, s }, h = cam ? { p:q, a, s, kind:'BOLT', d:BOLT.d, deep:BOLT.deep } : { p:q, a, s };
+      if(w < p.lo[k]+0.4 || w > p.hi[k]-0.4 || !roomy(p, taken(q, a, s, e.deep || edgeDeep(), e.d || dowD())) || !roomy(into, taken(q, a, -s, h.deep || faceDeep(), h.d || dowD()))) continue;
+      into.holes.push(h); p.ends.push(e); J[cam ? 'cams' : 'pins'].push(q); return;
+    }
+  };
+  if(hi-lo < 2.5) put(a ? (lo+hi)/2 : hi, true);
+  else for(let i=0;i<=n;i++){ put(lo + (hi-lo)*i/n, true); if(i < n) put(lo + (hi-lo)*(i+0.5)/n); }
+  joints.push(J);
+}
+/* where the back is fast to a side, a shelf there has no use for a
+   connector at the rear, and nobody could get to it */
+function frontOnly(){
+  const made = parts.filter(p => p.role === 'back');
+  for(const J of joints) if(J.into.role === 'side' && J.by.n === 2 && J.cams.length > 1 && J.by.role !== 'back'){
+    const z = J.by, held = joints.some(k => k.into === J.into && made.includes(k.by) && k.by.lo[2] < z.hi[2]-1e-6 && k.by.hi[2] > z.lo[2]-1e-6);
+    if(!held) continue;
+    const p = J.cams.pop(); J.pins.push(p);
+    for(const h of [J.into.holes.find(h => h.p === p), z.ends.find(h => h.p === p)]) for(const k of ['cam','kind','d','deep']) delete h[k];
+  }
+}
+/* The face each pinion is let into: under a shelf or the top, on top of the
+   bottom, behind the back; inside a drawer,
+   if there is room over its bottom and to get a driver in, or else outside;
    and on an upright the side that is shut behind fronts, or failing that
    the side already drilled. */
 function letIn(){
   const face = new Map(), r = CAMD/2;
   const pick = (p, cams) => {
+    if(p.role === 'back' || p.role === 'bottom') return 1;
     if(p.n === 2) return -1;
     if(p.role === 'dside'){
       const mates = parts.filter(q => q.role === 'dside' && q.leaf === p.leaf), left = mates[0] === p;
@@ -642,9 +677,9 @@ function letIn(){
     const p = J.by, n = p.n;
     if(!face.has(p)) face.set(p, pick(p, J.cams));
     const s = J.side = face.get(p);
-    J.bare = p.role === 'div' && n === 0 && !p.shut(s);
+    J.bare = p.role === 'div' && n === 0 && !p.shut(s) || p.role === 'bottom' && cells.some(c => Math.abs(c.z0 - p.hi[2]) < 1e-6 && Math.abs((J.s > 0 ? c.x0 - J.into.hi[0] : c.x1 - J.into.lo[0])) < 1e-6 && !fronted(c.n));
     J.locks = J.cams.map(c => { const q = c.slice(); q[n] = s > 0 ? p.hi[n] : p.lo[n]; q[J.a] += J.s*BOLT.reach; return q; });
-    for(const q of J.locks) p.bores.push({ p:q, a:n, s, d:CAMD, deep:camOf().deep, kind:'CAM' });
+    for(const q of J.locks) p.bores.push({ p:q, a:n, s, d:CAMD, deep:camDeep(), kind:'CAM' });
   }
 }
 /* what a hole takes out of a piece, as a box */
@@ -731,7 +766,7 @@ function hang(F, by){
 function backs(T, box, X0, X1){
   const t = S.t, Lx = longest(), Wx = stock().W - EDGE*2, near = (a, b) => Math.abs(a-b) < 1e-6, top = T.lo[2], y0 = rear, y1 = rear+t;
   const fits = ([x0,x1,z0,z1]) => {
-    const w = (near(x1, X1) ? x1-SCREW.room : x1+t) - (near(x0, X0) ? x0+SCREW.room : x0-t), h = (near(z1, top) ? z1 : z1+t) - (z0-t);
+    const w = (near(x1, X1) ? x1 : x1+t) - (near(x0, X0) ? x0 : x0-t), h = (near(z1, top) ? z1 : z1+t) - (z0-t);
     return Math.max(w, h) <= Lx+1e-6 && Math.min(w, h) <= Wx+1e-6;
   };
   const whole = n => n.kids ? n.kids.every(whole) : fronted(n) || S.back;
@@ -768,7 +803,7 @@ function backs(T, box, X0, X1){
      shares to the side, and up to one that is covered from above */
   const on = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0) > 0.01, out = list.map(r => {
     const [x0,x1,z0,z1] = r, side = (x, d) => {
-      if(near(x, d < 0 ? X0 : X1)) return x - d*SCREW.room;
+      if(near(x, d < 0 ? X0 : X1)) return x;
       const by = list.filter(q => q !== r && on(q[2], q[3], z0, z1));
       return by.some(q => near(q[d < 0 ? 1 : 0], x)) ? x : by.some(q => near(q[d < 0 ? 1 : 0], x+d*t)) ? x+d*t/2 : x+d*t;
     };
@@ -783,18 +818,10 @@ function backs(T, box, X0, X1){
   }
   const made = out.map(q => { const p = parted('Back', 'back', 1, 0, [q[0],y0,q[2]], [q[1],y1,q[3]]); parts.push(p); return p; });
   for(const p of made){
-    if(near(p.hi[2], top)) join(T, p);
-    else for(const q of made) if(near(q.lo[2], p.hi[2])){           // edge to edge, up into the one above
-      const lo = Math.max(p.lo[0], q.lo[0]), hi = Math.min(p.hi[0], q.hi[0]), len = hi-lo;
-      if(len < 2.5) continue;
-      const m = Math.min(INSET, len/4), n = Math.max(2, Math.ceil((len-2*m)/(PITCH*2))+1), J = { into:q, by:p, a:2, s:-1, pins:[], cams:[], edge:true };
-      for(let i=0;i<n;i++){
-        const at = [lo + m + (len-2*m)*i/(n-1), (y0+y1)/2, p.hi[2]];
-        q.ends.push({ p:at, a:2, s:1 }); p.ends.push({ p:at, a:2, s:-1 }); J.pins.push(at);
-      }
-      joints.push(J);
-    }
+    if(near(p.hi[2], top)) joinBack(T, p, (y0+y1)/2);
+    for(const q of parts) if(q.role === 'side' && near(q.lo[0] < 0 ? p.lo[0] : p.hi[0], q.lo[0] < 0 ? q.hi[0] : q.lo[0])) joinBack(q, p, (y0+y1)/2);
   }
+  frontOnly();
 }
 /* and its screws, into the back edge of everything it stands on, each
    moved along till it is clear of what else is in there */
@@ -815,7 +842,7 @@ function screwOn(){
         if(v < lo+0.4 || v > hi-0.4 || v < last+1) continue;
         const at = y => { const w = [0,y,0]; w[n] = mid; w[k] = v; return w; };
         if(!roomy(p, taken(at(rear), 1, -1, deep, SCREW.pilot)) || !roomy(q, taken(at(q.hi[1]), 1, -1, S.t, SCREW.d))) continue;
-        p.ends.push({ p:at(rear), a:1, s:-1, d:SCREW.pilot, deep, kind:'PILOT' });
+        p.ends.push({ p:at(rear), a:1, s:-1, d:SCREW.pilot, deep, kind:'PILOT', back:q });
         q.bores.push({ p:at(q.hi[1]), a:1, s:1, d:SCREW.d, deep:S.t, kind:'SCREW' });
         last = v; break;
       }
@@ -1249,7 +1276,7 @@ function setDim(k, v){
 function setThick(v){
   if(!isFinite(v)) return;
   S.t = clamp(v, THIN, THICK); settle();
-  if(v < THIN - 1e-6 || v > THICK + 1e-6) say('The cams are made for board from 16 to 19 mm');
+  if(v < THIN - 1e-6 || v > THICK + 1e-6) say('The connectors are made for board from 16 to 19 mm');
 }
 /* whatever changed, the case still has to hold its chambers and still
    has to come out of the sheet */
@@ -1298,7 +1325,7 @@ function flat(p){
   const at = h => ({ u:h.p[g]-p.lo[g], v:h.p[o]-p.lo[o] });
   const all = [...p.holes, ...p.bores, ...p.slots];
   let holes = all.map(h => ({ ...at(h), side:h.s === right ? 'A' : 'B', d:h.d, kind:h.kind, ...(h.size ? { lu:h.size[g], lv:h.size[o] } : {}) }));
-  let ends  = p.ends.map(h => ({ ...at(h), du:h.a === g ? h.s : 0, dv:h.a === o ? h.s : 0, ...(h.kind ? { d:h.d, deep:h.deep } : {}) }));
+  let ends  = p.ends.map(h => ({ ...at(h), du:h.a === g ? h.s : 0, dv:h.a === o ? h.s : 0, ...(h.kind ? { d:h.d, deep:h.deep, kind:h.kind } : {}) }));
   if(holes.length && holes.every(h => h.side === 'B')){
     holes = holes.map(h => ({ ...h, u:U-h.u, side:'A' }));
     ends  = ends.map(h => ({ ...h, u:U-h.u, du:-h.du }));
@@ -1369,7 +1396,7 @@ function cutlist(){
     let q = cutTo(f);
     if(!ok(q)){ const w = cutTo(turn(f)); if(ok(w)) q = w; else q.big = true; }
     const key = [q.name, r(q.U), r(q.V), Object.values(q.band).map(b => b ? 1 : 0).join(''), q.arc ? [q.arc.u, q.arc.v, r(q.arc.R)] : '', q.dip ? [q.dip.ax, q.dip.end, r(q.dip.at), r(q.dip.k)] : '', ...q.holes.map(h => h.side+r(h.u)+r(h.v)+(h.kind||'')),
-      ...q.ends.map(h => 'E'+r(h.u)+r(h.v)+(h.d ? 'P' : ''))].join('|');
+      ...q.ends.map(h => 'E'+r(h.u)+r(h.v)+(h.kind || ''))].join('|');
     let g = groups.get(key);
     if(!g){ g = { no:groups.size+1, name:q.name, U:q.U, V:q.V, fU:q.fU, fV:q.fV, band:q.band, qty:0, big:!!q.big, two:q.two }; groups.set(key, g); }
     g.qty++; q.no = g.no; q.at = parts.indexOf(p);
@@ -1425,12 +1452,12 @@ function nest(flats){
 function hardware(){
   const J = cutJob(), out = [], add = (kind, qty, name, no) => { if(qty) out.push({ kind, qty, name, no }); };
   add('dowel', J.dowels, 'dowel, 8 × 30 mm', 'fluted beech');
-  add('bolt', J.cams, 'cam bolt, 24 mm', 'Häfele ' + BOLT.no);
-  add('cam', J.cams, 'cam, 15 mm, for ' + camOf().mm + ' mm board', 'Häfele ' + camOf().no);
+  add('bolt', J.cams, 'Target J10 connector, 8 mm euro screw', 'Italiana Ferramenta ' + BOLT.no);
+  add('cam', J.cams, 'pinion screw for it, ' + camOf().mm + ' mm board', 'Italiana Ferramenta ' + camOf().no);
   add('screw', J.screws, 'back screw, 7 × 50 mm, 4 mm hex', 'Häfele ' + SCREW.no);
   add('hinge', J.hinges, 'inset hinge', HINGE.cup);
   add('plate', J.hinges, 'hinge plate', HINGE.plate);
-  add('cap', J.caps, 'cover cap for a cam', 'Häfele ' + CAP);
+  add('cap', J.caps, 'cover cap for a pinion', 'Italiana Ferramenta ' + CAP);
   add('bearing', J.bearings, 'bearing, 5 × 16 × 5 mm', '625ZZ');
   add('pin', J.bearings + J.stops, 'steel pin, 5 × 16 mm', 'DIN 6325');
   add('glide', J.glides, 'drawer glide, 3/32 in', 'Rockler Tack-In');
@@ -1445,14 +1472,15 @@ function dxf(){
   const J = cutJob(), sh = stock(), deep = v => '_' + dowMM() + 'MM_D' + v.toFixed(3).replace('.', '_');
   const LA = 'DRILL_A' + deep(faceDeep()), LB = 'DRILL_B' + deep(faceDeep()), LE = 'EDGE_BORE' + deep(edgeDeep());
   const own = { CUP:'_35MM_D' + CUP.deep.toFixed(3).replace('.', '_'), PLATE:'_5MM_D' + PLATE.deep.toFixed(3).replace('.', '_'),
-    BOLT:'_5MM_D' + BOLT.deep.toFixed(3).replace('.', '_'), CAM:'_15MM_D' + camOf().deep.toFixed(3).replace('.', '_'),
+    BOLT:'_5MM_D' + BOLT.deep.toFixed(3).replace('.', '_'), CAM:'_10MM_D' + camDeep().toFixed(3).replace('.', '_'),
     STOP:'_5MM_D' + STOP.deep.toFixed(3).replace('.', '_'), RACE:'_POCKET_D' + RACE.deep.toFixed(3).replace('.', '_'), AXLE:'_POCKET_D' + AXLE.deep.toFixed(3).replace('.', '_'),
     WHEEL:'_POCKET_D' + WHEEL.deep.toFixed(3).replace('.', '_'), PIN:'_5MM_D' + PIN.deep.toFixed(3).replace('.', '_'), SCREW:'_7MM_THROUGH' };
   const LP = 'EDGE_BORE_5MM_D' + (SCREW.long - S.t + 2/IN).toFixed(3).replace('.', '_');
-  const lay = h => h.kind ? h.kind + '_' + h.side + own[h.kind] : h.side === 'A' ? LA : LB;
+  const LJ = 'EDGE_BORE_10MM_D' + BOLT.long.toFixed(3).replace('.', '_'), called = { BOLT:'J10_SCREW', CAM:'J10_PINION' };
+  const lay = h => h.kind ? (called[h.kind] || h.kind) + '_' + h.side + own[h.kind] : h.side === 'A' ? LA : LB;
   const extra = [['CUP','A',30],['CUP','B',32],['PLATE','A',4],['PLATE','B',140],['BOLT','A',2],['BOLT','B',94],['CAM','A',200],['CAM','B',210],['STOP','A',20],['STOP','B',22],['RACE','A',160],['RACE','B',162],['AXLE','A',170],['AXLE','B',172],['WHEEL','A',150],['WHEEL','B',152],['SCREW','A',50],['SCREW','B',52],['PIN','A',40],['PIN','B',42]].filter(([k,s]) =>
     J.flats.some(q => q.holes.some(h => h.kind === k && h.side === s))).map(([kind,side,c]) => [lay({ kind, side }), c]);
-  const LAY = [['SHEET',8],['CUT',1],[LA,5],[LB,3],[LE,6],...(J.flats.some(q => q.ends.some(h => h.d)) ? [[LP,190]] : []),...extra,['EDGE_BAND',150],...(J.flats.some(q => q.band.v0 > S.band+1e-6 || q.band.v1 > S.band+1e-6 || q.band.u0 > S.band+1e-6 || q.band.u1 > S.band+1e-6) ? [['EDGE_BAND_1MM',210]] : []),['LABEL',7]];
+  const LAY = [['SHEET',8],['CUT',1],[LA,5],[LB,3],[LE,6],...(J.flats.some(q => q.ends.some(h => h.kind === 'J10')) ? [[LJ,200]] : []),...(J.flats.some(q => q.ends.some(h => h.kind === 'PILOT')) ? [[LP,190]] : []),...extra,['EDGE_BAND',150],...(J.flats.some(q => q.band.v0 > S.band+1e-6 || q.band.v1 > S.band+1e-6 || q.band.u0 > S.band+1e-6 || q.band.u1 > S.band+1e-6) ? [['EDGE_BAND_1MM',210]] : []),['LABEL',7]];
   const o = [];
   const w = (...a) => { for(let i=0;i<a.length;i+=2) o.push(String(a[i]), String(a[i+1])); };
   const n = v => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(6);
@@ -1499,7 +1527,7 @@ function dxf(){
       if(b.v1) line(b.v1 > S.band+1e-6 ? 'EDGE_BAND_1MM' : 'EDGE_BAND', X+x+q.U*0.15, y+q.V-i, X+x+q.U*0.85, y+q.V-i);
       if(b.u0) line(b.u0 > S.band+1e-6 ? 'EDGE_BAND_1MM' : 'EDGE_BAND', X+x+i, y+q.V*0.15, X+x+i, y+q.V*0.85);
       if(b.u1) line(b.u1 > S.band+1e-6 ? 'EDGE_BAND_1MM' : 'EDGE_BAND', X+x+q.U-i, y+q.V*0.15, X+x+q.U-i, y+q.V*0.85);
-      for(const h of q.ends){ const e = h.deep || edgeDeep(); line(h.d ? LP : LE, X+x+h.u, y+h.v, X+x+h.u+h.du*e, y+h.v+h.dv*e); }
+      for(const h of q.ends){ const e = h.deep || edgeDeep(); line(h.kind === 'J10' ? LJ : h.d ? LP : LE, X+x+h.u, y+h.v, X+x+h.u+h.du*e, y+h.v+h.dv*e); }
     }
     if(back){
       /* the same sheet turned over about its long edge, cut first */
@@ -1739,9 +1767,9 @@ function piece(p, tri, lin, open){
   if(!open) return;
   /* the dowel stays in the end it was glued into and stands proud by
      what goes in the face */
-  /* and a bolt stands where it was screwed in */
-  for(const h of [...p.ends.filter(h => !h.cam && !h.kind && !(p.role === 'back' && h.s > 0)), ...p.holes.filter(h => h.kind === 'BOLT').map(h => ({ ...h, bolt:true, s:-h.s }))]){
-    const R = h.bolt ? 0.12 : dowD()/2, dowIn = () => h.bolt ? BOLT.reach + 0.1 : Math.min(1/2, S.t*2/3);
+  /* and so does the tip of a connector */
+  for(const h of p.ends.filter(h => h.kind !== 'PILOT')){
+    const R = h.cam ? 0.124 : dowD()/2, dowIn = () => h.cam ? BOLT.tip : Math.min(1/2, S.t*2/3);
     const a = ring(h, 0, R), b = ring(h, -h.s*dowIn(), R), m = [0,0,0]; m[h.a] = -h.s;
     for(let i=0;i<N;i++){
       const j = (i+1)%N, w = (i+0.5)/N*2*Math.PI, d = [0,0,0];
@@ -2620,15 +2648,16 @@ function saveSVG(){
    piece whose end is in it. The tree says how. What stands side by side
    in one split goes together sideways, and is then one thing; the panel
    that runs across the ends of it goes on after, square to that; and so
-   on out, to the bottom, the top and last the two sides. So nothing is
-   ever asked to go on two ways at once.
+   on out to the bottom and the top. So nothing is ever asked to go on two
+   ways at once.
 
-   All of that is done with the front face down. The floor lines the front
-   edges up and carries the weight, every push is along it, and the cams at the
-   rear are on top. The back is laid on and screwed down, and then the
-   lot is stood up, and the cams along the front are turned from the
-   front. Only then the doors, and then the drawers, each kind of drawer
-   once and how many of it to make.
+   What that leaves is a few things that all go sideways into the two ends.
+   The back goes up under the top, the left side onto those two, and then
+   the rest into the left side, one after another, each screwed through the
+   back as it lands; and the right side closes it. What is taller than it
+   is wide is built lying on its left side and stood up after. Then the
+   doors, and then the drawers, each kind of drawer once and how many of it
+   to make.
    ══════════════════════════════════════════════════════════════════ */
 function assembly(){
   const J = cutJob(), no = new Map();
@@ -2643,23 +2672,21 @@ function assembly(){
     const mated = [...new Set(moved.flatMap((m, i) => between(m.parts, [...still, ...moved.slice(i+1).flatMap(k => k.parts)])))];
     const all = [...still, ...moved.flatMap(m => m.parts)], fresh = all.filter(p => !first.has(p));
     fresh.forEach(p => first.add(p));
-    steps.push({ part, title, still, moved, mated, fresh, n:1, ...(part === 'frame' && flat ? { down:true } : {}), ...more });
+    steps.push({ part, title, still, moved, mated, fresh, n:1, ...(part === 'frame' ? { screws:screwed(all), lie } : {}), ...more });
   };
-  /* The frame is built on its face, so nothing has to be held up, and stood
-     up when its back is on; unless it would be too heavy to stand up */
+  /* the screws through the back that can go in now: both things are there */
+  const done = new Set(), screwed = all => { const on = new Set(all); let n = 0; for(const p of all) for(const h of p.ends) if(h.back && !done.has(h) && on.has(h.back)){ done.add(h); n++; } return n; };
   const lbs = l => l.reduce((a,p) => a + [0,1,2].reduce((v,k) => v*(k === p.n ? S.t/0.75 : (p.hi[k]-p.lo[k])/12), 3), 0);
-  /* which cams are turned while it lies there: the rear ones, and all those
-     under the bottom, which are out in the open now and near the floor later */
-  const soon = (j, q) => !flat || j.by.role === 'dside' || q[1] > 0 || j.by.role === 'bottom' || j.by.role === 'leg';
-  const heft = lbs(parts.filter(p => !p.leaf || p.role === 'in' && !p.box)), flat = heft <= 400;
+  /* a tall one is built lying on its left side, unless it would be too heavy to stand up */
+  const heft = lbs(parts.filter(p => !p.leaf || p.role === 'in' && !p.box)), tall = S.H > S.W && heft <= 400; let lie = false;
   const crew = heft > 225 ? 'four' : heft > 150 ? 'three' : 'two';
   const way = (axis, dir) => { const v = [0,0,0]; v[axis] = dir; return v; };
   /* a panel put to whatever it touches; what it does not touch waits */
   const link = (groups, panel, axis, dir, part, title) => {
     const on = groups.filter(g => between(g, panel).length), off = groups.filter(g => !on.includes(g));
     if(!on.length) return [...groups, panel];
-    if(flat && part === 'frame' && on.length > 1){                 // loose pieces go to it one by one, not it to all of them
-      const q = panel[0], what = q.role === 'side' ? (dir < 0 ? 'left side' : 'right side') : q.role === 'bottom' || q.role === 'top' ? q.role : name(q);
+    if(part === 'frame' && on.length > 1){                 // loose pieces go to it one by one, not it to all of them
+      const q = panel[0], what = q.role === 'side' ? 'right side' : q.role === 'bottom' || q.role === 'top' ? q.role : name(q);
       put(part, 'Push these into the ' + what + ', one at a time.', panel, on.map(g => ({ parts:g, dir:way(axis, -dir) })));
       return [...off, [...on.flat(), ...panel]];
     }
@@ -2691,29 +2718,34 @@ function assembly(){
   /* the frame */
   const role = r => parts.filter(p => p.role === r), [B] = role('bottom'), [T] = role('top'), [L, R] = role('side'), legs = role('leg');
   let g = asm(S.tree, undefined, 'frame');
-  if(legs.length) put('frame', legs.length > 1 ? 'Put the legs on the bottom.' : 'Put the leg on the bottom.', [B], [{ parts:legs, dir:[0,0,-1] }], flat ? {} : { under:true });
+  if(legs.length) put('frame', legs.length > 1 ? 'Put the legs on the bottom.' : 'Put the leg on the bottom.', [B], [{ parts:legs, dir:[0,0,-1] }], { under:true });
   g = link(g, [B, ...legs], 2, -1, 'frame', 'Put the bottom on.');
   g = link(g, [T], 2, 1, 'frame', 'Put the top on.');
-  g = link(g, [L], 0, -1, 'frame', 'Put the left side on.');
-  g = link(g, [R], 0, 1, 'frame', 'Put the right side on.');
-  const frame = g.flat();
-  /* and the back, from behind, when every cam has been turned: from the top
-     down, because each piece goes up onto the pegs in what is over it */
-  for(const q of role('back').sort((a,b) => b.hi[2]-a.hi[2] || a.lo[0]-b.lo[0])){
-    const pegs = (tie.get(q) || []).some(j => j.by === q), one = role('back').length === 1, first1 = !steps.some(s => s.screws);
-    const what = one ? 'the back' : 'this piece of the back';
-    put('frame', flat ? (pegs ? 'Lay ' + what + ' on, slide it towards the top onto its pegs, and screw it down.' : 'Lay ' + what + ' on and screw it down.') + (first1 ? ' Check it is square first.' : '')
-      : (pegs ? 'Lift ' + what + ' up onto its pegs, then screw it on.' : 'Screw ' + what + ' on.') + (first1 ? ' First turn every cam, and check it is square.' : ''), frame.slice(), [{ parts:[q], dir:[0,0,-1] }],
-      { behind:true, screws:q.bores.filter(h => h.kind === 'SCREW').length });
-    frame.push(q);
+  /* the back under the top; then the left side, the rest of it, and the right side */
+  const bk = role('back').sort((a,b) => b.hi[2]-a.hi[2] || a.lo[0]-b.lo[0]), one = bk.length === 1, what = one ? 'the back' : 'this piece of the back', high = l => Math.max(...l.map(p => p.hi[2]));
+  for(const q of bk) if(between([q], [T]).length) { const on = g.find(k => k.includes(T)), scr = on.some(p => p.ends.some(h => h.back === q)); put('frame', 'Push ' + what + ' up under the top.' + (scr ? ' Check it is square, and screw it on.' : ''), on, [{ parts:[q], dir:[0,0,-1] }], { behind:true }); g = [...g.filter(k => k !== on), [...on, q]]; } else g.push([q]);
+  const hold = g.find(k => k.includes(T));
+  /* a piece of it that could not get past another goes on the left side first */
+  const past = g.filter(k => k !== hold && k[0].role === 'back' && between(k, [L]).length && hold.some(p => p.role === 'back' && p.lo[2] < k[0].hi[2]-1e-6 && k[0].lo[2] < p.hi[2]-1e-6));
+  let left = [L];
+  for(const k of past){ put('frame', 'Put this piece of the back on the left side.', left, [{ parts:k, dir:[1,0,0] }]); left = [...left, ...k]; }
+  const rest = g.filter(k => k !== hold && !past.includes(k) && between(k, [L]).length).sort((a,b) => (b[0].role === 'back') - (a[0].role === 'back') || high(b)-high(a)), off = g.filter(k => k !== hold && !rest.includes(k) && !past.includes(k));
+  if(tall){ lie = true; put('frame', 'Lay the left side on the floor, on a blanket, and stand this on it.', left, [{ parts:hold, dir:[1,0,0] }]); }
+  else put('frame', 'Put the left side on.', hold, [{ parts:left, dir:[-1,0,0] }]);
+  let frame = [...hold, ...left];
+  if(rest.length){
+    const some = rest.length > 1, scr = rest.flat().some(p => p.ends.some(h => h.back));
+    put('frame', (tall ? (some ? 'Lower these onto the left side, one at a time' : 'Lower this onto the left side') : (some ? 'Push these into the left side, one at a time from the top down' : 'Push this into the left side'))
+      + (scr ? ', and screw the back to ' + (some ? 'each before the next.' : 'it.') : '.'), frame, rest.map(k => ({ parts:k, dir:[1,0,0] })));
+    frame = [...frame, ...rest.flat()];
   }
-  /* up it comes; and the cams that were against the floor */
-  if(flat){
-    const front = joints.filter(j => j.locks && j.by.role !== 'dside').flatMap(j => j.locks.filter(q => !soon(j, q)));
-    steps.push({ part:'frame', title:'Stand it up, with ' + (crew) + ' people: it is about ' + Math.max(10, Math.round(heft/10)*10) + ' lb.'
-      + (S.H >= 60 ? ' It needs ' + Math.ceil(Math.hypot(S.H, S.D)) + ' in of height to swing up.' : '') + ' Then turn the cams along the front, at the red dots.',
-      still:frame.slice(), moved:[], mated:[], fresh:[], n:1, plain:'lift', lift:true, turn:front.length, dots:front.map(p => ({ p })) });
-  }
+  /* a piece of the back that meets neither the top nor the left side is only screwed on */
+  const loose = off.filter(k => k[0].role === 'back');
+  for(const k of loose){ put('frame', 'Screw this piece of the back on.', frame, [{ parts:k, dir:[0,1,0] }], { behind:true }); frame = [...frame, ...k]; }
+  g = link([frame, ...off.filter(k => !loose.includes(k))], [R], 0, 1, 'frame', tall ? 'Lower the right side on. Turn every connector a little, and go round again till it is shut.' : 'Put the right side on. Turn every connector a little, and go round again till it is shut.');
+  frame = g.flat(); lie = false;
+  if(tall) steps.push({ part:'frame', title:'Roll it onto its back, then stand it up, with ' + crew + ' people: it is about ' + Math.max(10, Math.round(heft/10)*10) + ' lb.'
+      + (S.H >= 60 ? ' It needs ' + Math.ceil(Math.hypot(S.H, S.D)) + ' in of height to swing up.' : ''), still:frame.slice(), moved:[], mated:[], fresh:[], n:1, plain:'lift', lift:true });
   /* the doors: a set of hinges for each kind, and then all of them hung */
   const kinds = list => { const m = new Map(); for(const x of list) (m.get(x.key) || m.set(x.key, []).get(x.key)).push(x); return [...m.values()]; };
   const doors = parts.filter(p => p.door);
@@ -2761,7 +2793,7 @@ function assembly(){
   if(sets.length) steps.push({ part:'drawers', title:'Slide each drawer in, back first.', still:[...frame, ...doors], moved:sets.map(x => ({ parts:x.own, dir:[0,-1,0] })), mated:[], fresh:sets.flatMap(x => x.own), n:1, far:2.2, hide:doors });
   if(stops.length) steps.push({ part:'drawers', title:'Pull each drawer out. Reach up behind the front and push a pin into the hole overhead, at the red dots. It stops the drawer coming out.', still:[...frame, ...sets.flatMap(x => x.own)], moved:[], mated:[], fresh:[], n:1, stops:stops.length, dots:stops, plain:true, hide:doors,
     shift:new Map(sets.flatMap(x => x.own.map(p => [p, [0, -runOf()*0.9, 0]]))) });
-  return { soon, crew, steps, no, frame, doors, sets, J };
+  return { crew, tall, steps, no, frame, doors, sets, J };
 }
 
 /* ── the pencil: a page is a list of paths and words, in points from the
@@ -2939,8 +2971,8 @@ function booklet(){
   const icon = (P, kind, x, y, z) => {
     const u = z/24, o = { s:'#1a1a1a', w:0.7 };
     if(kind === 'dowel'){ P.round(x-11*u, y-3.6*u, 22*u, 7.2*u, 2*u, { f:'#e8bd84', ...o }); for(const d of [-1.6, 0, 1.6]) P.line([x-9*u, y+d*u], [x+9*u, y+d*u], { w:0.35, s:'#a8763a' }); }
-    if(kind === 'bolt'){ P.rect(x-11*u, y-2.2*u, 9*u, 4.4*u, { f:'#aab1b9', ...o }); for(let i=0;i<4;i++) P.line([x-10*u+i*2.2*u, y-2.8*u], [x-9*u+i*2.2*u, y+2.8*u], { w:0.5 }); P.rect(x-2*u, y-3.2*u, 1.6*u, 6.4*u, { f:'#aab1b9', ...o }); P.rect(x-0.4*u, y-1.4*u, 8*u, 2.8*u, { f:'#aab1b9', ...o }); P.rect(x+7.6*u, y-3*u, 3.4*u, 6*u, { f:'#aab1b9', ...o }); }
-    if(kind === 'cam'){ P.circle(x, y, 8.5*u, { f:'#aab1b9', ...o }); P.line([x-4*u, y], [x+4*u, y], { w:1.3 }); P.line([x, y-4*u], [x, y+4*u], { w:1.3 }); P.poly([[x+5*u,y-1.8*u],[x+8*u,y],[x+5*u,y+1.8*u]], { f:'#1a1a1a' }); }
+    if(kind === 'bolt'){ P.rect(x-11.5*u, y-1.8*u, 5*u, 3.6*u, { f:'#aab1b9', ...o }); for(let i=0;i<3;i++) P.line([x-10.8*u+i*1.7*u, y-2.7*u], [x-9.9*u+i*1.7*u, y+2.7*u], { w:0.5 }); P.round(x-6.5*u, y-3.4*u, 8*u, 6.8*u, 1*u, { f:'#f1efe8', ...o }); P.round(x+1.5*u, y-3.4*u, 10*u, 6.8*u, 1*u, { f:'#aab1b9', ...o }); P.circle(x+3.6*u, y, 2*u, { f:'#5b646d', s:'#1a1a1a', w:0.5 }); }
+    if(kind === 'cam'){ P.rect(x-2.2*u, y+1*u, 4.4*u, 8*u, { f:'#aab1b9', ...o }); P.poly([[x-6*u,y-8*u],[x+6*u,y-8*u],[x+6*u,y-1.5*u],[x+3.6*u,y+3*u],[x-3.6*u,y+3*u],[x-6*u,y-1.5*u]], { f:'#aab1b9', ...o }); for(const d of [-3,0,3]) P.line([x+d*u, y-2*u], [x+d*0.7*u, y+3*u], { w:0.5 }); }
     if(kind === 'hinge'){ P.circle(x-3*u, y, 7*u, { f:'#d5d9dd', ...o }); P.round(x+1*u, y-3*u, 11*u, 6*u, 1.4*u, { f:'#d5d9dd', ...o }); P.circle(x-3*u, y, 3*u, { ...o }); }
     if(kind === 'plate'){ P.round(x-9*u, y-2.6*u, 18*u, 5.2*u, 1.4*u, { f:'#d5d9dd', ...o }); P.round(x-3*u, y-8*u, 6*u, 16*u, 1.4*u, { f:'#d5d9dd', ...o }); P.circle(x, y-5.4*u, 1.2*u, { f:'#1a1a1a' }); P.circle(x, y+5.4*u, 1.2*u, { f:'#1a1a1a' }); }
     if(kind === 'bearing'){ P.circle(x, y, 8.5*u, { f:'#cfd4d9', ...o }); P.circle(x, y, 5.6*u, { ...o, w:0.5 }); P.circle(x, y, 2.8*u, { f:'#ffffff', ...o }); }
@@ -2967,14 +2999,16 @@ function booklet(){
       P.rect(dx-gw/2+14, T-ROLL*IN*m-26, gw-28, 26, { f:'#f3ead2', ...o }); P.text(dx, T-ROLL*IN*m-10, 'drawer side', 8.5, { a:'m' });
       P.text(cx, y+gh-6, 'Pin through, then drop it in', 8.5, { a:'m' }); P.text(dx, y+gh-6, 'It stands 3/32 in proud', 8.5, { a:'m' });
     } else if(kind === 'lift'){
-      /* from the side: on its face, and up on its feet */
-      const L = Math.min(120, 84*S.H/S.D), D = L*S.D/S.H, base = y+gh-28;
+      /* seen from the top end, off its left side and onto its back; and from the side, up on its feet */
+      const base = y+gh-28, k0 = Math.min(66/Math.max(S.W, S.D), (gw-60)/(S.W+S.D)), a = S.W*k0, d = S.D*k0;
       P.line([cx-gw/2+12, base], [cx+gw/2-12, base], o); P.line([dx-gw/2+12, base], [dx+gw/2-12, base], o);
-      P.rect(cx-L/2, base-D, L, D, { f:wood, ...o }); P.text(cx-L/2+6, base-D/2+3, 'top', 8);
-      P.path([['M',cx-L/2-4,base-D-6],['C',cx-L/2+4,base-D-26,cx-L/2+24,base-D-34,cx-L/2+44,base-D-34]], { s:'#d33', w:1.8 }); P.poly([[cx-L/2+53,base-D-34],[cx-L/2+43,base-D-38.6],[cx-L/2+43,base-D-29.4]], { f:'#d33' });
-      const q = Math.min(1, (gh-54)/L);
-      P.rect(dx-D*q/2, base-L*q, D*q, L*q, { f:wood, ...o }); P.text(dx, base-L*q+12, 'top', 8, { a:'m' });
-      P.text(cx, y+gh-6, 'Lift the top end, by the two sides', 8.5, { a:'m' }); P.text(dx, y+gh-6, 'The bottom end stays on the floor', 8.5, { a:'m' });
+      const l = cx-(a+d+26)/2; P.rect(l, base-a, d, a, { f:wood, ...o }); P.line([l+d, base-a], [l+d, base], { s:'#1a1a1a', w:2.6 }); P.rect(l+d+26, base-d, a, d, { f:wood, ...o }); P.line([l+d+26, base], [l+d+26+a, base], { s:'#1a1a1a', w:2.6 });
+      P.path([['M',l+d/2,base-a-6],['C',l+d/2+6,base-a-22,l+d+20,base-a-22,l+d+26+a*0.3,base-Math.max(d, a*0.6)-14]], { s:'#d33', w:1.8 }); { const ax = l+d+26+a*0.3, ay = base-Math.max(d, a*0.6)-14; P.poly([[ax+5,ay+8],[ax-5,ay+1],[ax+5,ay-3]], { f:'#d33' }); }
+      const L = Math.min(104, 70*S.H/S.D, gw-30), D = L*S.D/S.H, q = Math.min(1, (gh-54)/L), bx0 = dx-L/2;
+      P.rect(bx0, base-D, L, D, { s:'#999', w:0.8, dash:[3,2.4], f:'#fbf8ee' }); P.text(bx0+5, base-D/2+3, 'top', 8);
+      P.rect(bx0+L-D*q, base-L*q, D*q, L*q, { f:wood, ...o }); P.text(bx0+L-D*q/2, base-L*q+12, 'top', 8, { a:'m' });
+      P.path([['M',bx0+8,base-D-6],['C',bx0+10,base-D-34,bx0+24,base-L*q*0.8,bx0+L-D*q-12,base-L*q*0.86]], { s:'#d33', w:1.8 }); P.poly([[bx0+L-D*q-4,base-L*q*0.86],[bx0+L-D*q-13,base-L*q*0.86-4.6],[bx0+L-D*q-13,base-L*q*0.86+4.6]], { f:'#d33' });
+      P.text(cx, y+gh-6, 'Off its side, onto its back', 8.5, { a:'m' }); P.text(dx, y+gh-6, 'Lift the top end, by the sides', 8.5, { a:'m' });
     } else if(kind === 'wheel'){
       /* from the side, and from behind */
       const m = 2.5, B = y+112, top = y+34, r = 8*m, z = B - (8-ROLL*IN)*m, h = 14.4*m;
@@ -3011,35 +3045,38 @@ function booklet(){
     P.text(PW-PM, PH-78, steps.length + ' steps', 13, { a:'e', b:true });
     P.text(PW-PM, PH-60, parts.length + ' pieces', 11, { a:'e', c:'#555' }); }
 
-  /* tools, hardware, and how the cam works */
+  /* tools, hardware, and how a connector works */
   { const P = page(); heading(P, 'Before you start', 'Count everything first. No glue: it all comes apart again.');
     let y = 112; P.text(PM, y, 'You need', 13, { b:true }); y += 32;
-    [['driver','Screwdriver, PZ2'],['key','Hex key, 4 mm'],['mallet','Rubber mallet'],[null,A.crew[0].toUpperCase() + A.crew.slice(1) + ' people to lift']].forEach(([k, t], i) => { const x = PM + i*126; if(k) icon(P, k, x+14, y-4, 26); else { for(const d of [0, 13]){ P.circle(x+8+d, y-12, 4, { s:'#1a1a1a', w:0.9, f:'#fff' }); P.path([['M',x+2+d,y+6],['C',x+2+d,y-10,x+14+d,y-10,x+14+d,y+6],['Z']], { s:'#1a1a1a', w:0.9, f:'#fff' }); } } P.text(x+(k ? 32 : 34), y, t, 9.5); });
+    [['driver','Screwdriver, PZ2'],...(J.screws ? [['key','Hex key, 4 mm']] : []),['mallet','Rubber mallet'],[null,A.crew[0].toUpperCase() + A.crew.slice(1) + ' people']].forEach(([k, t], i) => { const x = PM + i*126; if(k) icon(P, k, x+14, y-4, 26); else { for(const d of [0, 13]){ P.circle(x+8+d, y-12, 4, { s:'#1a1a1a', w:0.9, f:'#fff' }); P.path([['M',x+2+d,y+6],['C',x+2+d,y-10,x+14+d,y-10,x+14+d,y+6],['Z']], { s:'#1a1a1a', w:0.9, f:'#fff' }); } } P.text(x+(k ? 32 : 34), y, t, 9.5); });
     y += 46; P.text(PM, y, 'In the bag', 13, { b:true }); y += 12;
-    for(const h of hw){ y += 27; icon(P, h.kind, PM+18, y-4, 26); P.text(PM+46, y, h.qty + ' ×', 12, { b:true }); P.text(PM+92, y, h.name[0].toUpperCase() + h.name.slice(1), 11); P.text(PW-PM, y, h.no, 10, { a:'e', c:'#555' }); P.line([PM, y+10], [PW-PM, y+10], { s:'#ddd', w:0.5 }); }
+    const step = hw.length > 7 ? 21 : 26;
+    for(const h of hw){ y += step; icon(P, h.kind, PM+18, y-4, step-2); P.text(PM+46, y, h.qty + ' ×', 12, { b:true }); P.text(PM+92, y, h.name[0].toUpperCase() + h.name.slice(1), 11); P.text(PW-PM, y, h.no, 10, { a:'e', c:'#555' }); P.line([PM, y+step/2-3], [PW-PM, y+step/2-3], { s:'#ddd', w:0.5 }); }
     if(J.hinges){ y += 24; P.text(PM+46, y, 'and the screws that come with the hinges and plates', 9.5, { c:'#555' }); }
-    y += 48; P.text(PM, y, 'How every joint shuts', 13, { b:true }); y += 16;
+    y += 36; P.text(PM, y, 'How every joint shuts', 13, { b:true }); y += 16;
     const w = (PW-2*PM-36)/4, hh = 112;
-    ['Screw the bolt into the small hole, up to its collar.','Push the cam into the large hole, arrow to the edge.','Put the dowels in dry and push the two together.','Turn the cam clockwise, about half a turn, till it is tight.'].forEach((t, i) => {
-      const x = PM + i*(w+12), o = { s:'#1a1a1a', w:0.9 }, cy = y + 58, wood = '#f3ead2', gap = i === 2 ? 9 : i === 3 ? 0 : 22;
+    ['Push the connector into the edge, its round recess facing the hole in the face.','Drop the pinion screw in and press hard on it until it clicks.','Put the dowels in dry. Bring the two together till the screw finds its hole.','Turn the pinions clockwise, each a little at a time. The gear pulls the joint shut.'].forEach((t, i) => {
+      const x = PM + i*(w+12), o = { s:'#1a1a1a', w:0.9 }, cy = y + 66, wood = '#f3ead2', steel = '#aab1b9';
       P.round(x, y, w, hh, 6, { s:'#bbb', w:0.8 });
-      const fx = x+18, bx = fx+18+gap;
-      P.rect(fx, cy-34, 18, 68, { f:'#e6d9b8', ...o });                                 // the face, and the end that meets it
-      P.path([['M',x+w-8,cy-15],['L',bx,cy-15],['L',bx,cy+15],['L',x+w-8,cy+15]], { f:wood, ...o });
-      const cx = bx+26;
-      P.rect(bx, cy-3.6, 20, 7.2, { f:'#fff', s:'#1a1a1a', w:0.5 });
-      const bolt = i === 0 ? 7 : 0;
-      P.rect(fx+7+bolt, cy-2.2, 11, 4.4, { f:'#aab1b9', ...o }); P.rect(fx+18+bolt, cy-1.4, i === 0 ? 14 : 23, 2.8, { f:'#aab1b9', ...o });
-      if(i) P.circle(cx, cy, 8.2, { f:'#aab1b9', ...o }); else P.circle(cx, cy, 8.2, { f:'#fff', s:'#1a1a1a', w:0.7, dash:[2,2] });
-      if(i > 1) P.rect(fx+18+(i === 2 ? 20 : 20), cy-2.4, 4, 4.8, { f:'#6e7780', s:'#1a1a1a', w:0.5 });
-      if(i){ const v = i === 3 ? 0.9 : 0, c = Math.cos(v)*5, s = Math.sin(v)*5; P.line([cx-c, cy-s], [cx+c, cy+s], { w:1.4 }); if(i < 3) P.poly([[cx-8.2,cy],[cx-4.6,cy-2.4],[cx-4.6,cy+2.4]], { f:'#1a1a1a' }); }
-      if(i === 3){ P.path([['M',cx-9,cy-21],['C',cx-2,cy-27,cx+9,cy-26,cx+13,cy-17]], { s:'#d33', w:1.8 }); P.poly([[cx+15.6,cy-10.5],[cx+9,cy-16],[cx+17,cy-18.6]], { f:'#d33' }); }
-      if(i === 2){ P.line([bx+42, cy-24], [bx+22, cy-24], { s:'#d33', w:1.8 }); P.poly([[bx+14,cy-24],[bx+23,cy-28],[bx+23,cy-20]], { f:'#d33' }); }
+      const m = 1.5, fx = x+12, face = fx+20, bx = i < 2 ? x+34 : i === 2 ? face+15 : face, e = x+w-8, H = 9.5*m;      // m: points to a millimetre
+      if(i > 1){ P.rect(fx, cy-34, 20, 68, { f:'#e6d9b8', ...o }); P.rect(face-9*m, cy-2.5*m, 9*m, 5*m, { f:'#fff', s:'#1a1a1a', w:0.5 }); }
+      P.path([['M',e,cy-H],['L',bx,cy-H],['L',bx,cy+H],['L',e,cy+H]], { f:wood, ...o });
+      P.path([['M',bx,cy-5*m],['L',bx+15*m,cy-5*m],['L',bx+15*m,cy-H],['L',bx+25*m,cy-H],['L',bx+25*m,cy-5*m],['L',bx+40*m,cy-5*m],['L',bx+40*m,cy+5*m],['L',bx,cy+5*m]], { f:'#fff', s:'#1a1a1a', w:0.5 });
+      const q = i ? bx : bx-15, tip = (from, to) => { P.rect(from, cy-2*m, to-from, 4*m, { f:steel, ...o, w:0.5 }); for(let v=from+1.5;v<to-1;v+=3) P.line([v, cy-3*m], [v+1.4, cy+3*m], { w:0.5 }); };
+      tip(q-8*m, q); P.rect(q, cy-4.6*m, 15*m, 9.2*m, { f:'#f1efe8', ...o, w:0.6 }); P.path([['M',q+15*m,cy-1*m],['L',q+25*m,cy-1*m],['L',q+25*m,cy-4.6*m],['L',q+37*m,cy-4.6*m],['L',q+37*m,cy+4.6*m],['L',q+15*m,cy+4.6*m],['Z']], { f:steel, ...o, w:0.6 });
+      const pin = v => { P.rect(bx+17.5*m, v+5*m, 5*m, 5*m, { f:'#7f8891', ...o, w:0.5 }); P.poly([[bx+15.4*m,v-H],[bx+24.6*m,v-H],[bx+24.6*m,v-H+5*m],[bx+23*m,v-H+9*m],[bx+17*m,v-H+9*m],[bx+15.4*m,v-H+5*m]].map(k => [k[0], k[1]+0.6]), { f:'#7f8891', ...o, w:0.6 }); };
+      const go = (a, c) => { const L = Math.hypot(c[0]-a[0], c[1]-a[1]), ux = (c[0]-a[0])/L, uy = (c[1]-a[1])/L; P.line(a, [c[0]-ux*6, c[1]-uy*6], { s:'#d33', w:1.8 }); P.poly([c, [c[0]-ux*8-uy*4, c[1]-uy*8+ux*4], [c[0]-ux*8+uy*4, c[1]-uy*8-ux*4]], { f:'#d33' }); };
+      if(i) pin(cy);
+      if(i === 0) go([x+20, cy+30], [x+48, cy+30]);
+      if(i === 1) go([bx+20*m, cy-46], [bx+20*m, cy-18]);
+      if(i === 2) go([bx+46, cy-26], [bx+16, cy-26]);
+      if(i === 3){ const c = bx+20*m, v = cy-24; P.path([['M',c-13,v-1],['C',c-13,v-9,c+13,v-9,c+13,v-1],['C',c+13,v+5,c+2,v+6,c-4,v+5.4]], { s:'#d33', w:1.8 }); P.poly([[c-11,v+3.6],[c-3,v+1.4],[c-3.8,v+9.6]], { f:'#d33' }); }
       P.circle(x+12, y+12, 8, { f:'#111' }); P.text(x+12, y+15.5, String(i+1), 10, { a:'m', b:true, c:'#ffffff' });
       P.words(x, y+hh+14, t, 9, w);
     });
+    P.words(PM, y+hh+66, 'With a cordless driver, set the clutch low: 11 to 13. Never the drill setting. The maker sells a jig for the holes in the edges.', 9.5, PW-2*PM, { c:'#555' }); y += 22;
     y += hh + 66;
-    [['In colour: what is new in this step. White: what you have already built.', 0], ['Red circle: turn this cam now. Dashed: it is on the side you cannot see.', 1], ['Red dashed line: from a dowel or bolt to the hole it goes in.', 3], ['A number in a circle is a piece. It has the same number on the cut sheet.', 2]].forEach(([t, k], i) => { const q = y + i*24;
+    [['In colour: what is new in this step. White: what you have already built.', 0], ['Red circle: turn this pinion now. Dashed: it is on the side you cannot see.', 1], ['Red dashed line: from a dowel or a screw to the hole it goes in.', 3], ['A number in a circle is a piece. It has the same number on the cut sheet.', 2]].forEach(([t, k], i) => { const q = y + i*20;
       if(k === 3) P.line([PM+2, q-3], [PM+22, q-3], { s:'#d33', w:0.9, dash:[2.4,2.2], butt:true });
       if(!k) P.rect(PM+4, q-9, 16, 11, { f:tint, s:'#1a1a1a', w:0.7 }); if(k === 1) P.circle(PM+12, q-3, 6, { s:'#d33', w:0.9, dash:[1.8,1.6] }); if(k === 2){ P.circle(PM+12, q-3, 7, { f:'#fff', s:'#111', w:0.8 }); P.text(PM+12, q, '1', 8.5, { a:'m', b:true }); }
       P.text(PM+32, q, t, 10); });
@@ -3061,7 +3098,7 @@ function booklet(){
     } }
 
   /* the steps */
-  const words = { frame:['1', 'The frame', steps[0] && steps[0].down ? 'Build it face down on a blanket. The back goes on before you lift it.' : 'Too heavy to lift: build it standing up, where it is going to stay.'],
+  const words = { frame:['1', 'The frame', A.tall ? 'Built lying on its left side, and stood up at the end.' : 'Keep it off the wall till it is done: the back is screwed from behind.'],
     doors:[A.doors.length ? '2' : '', 'The doors', 'With the frame standing where it is going to stay.'],
     drawers:[A.doors.length ? '3' : '2', 'The drawers', 'Build them all, then slide them in last.'] };
   let slot = 1, P = null, part = '', last = null;
@@ -3078,11 +3115,11 @@ function booklet(){
 
     /* seen from whichever corner shows the most of what is to be joined */
     const c = [0,0,0]; let eye = FRONT, best = -1;
-    const up = s.down ? 1 : 2;
-    for(const e of s.down ? (s.behind ? [[1,1,-1]] : [[1,1,-1],[1,1,1],[-1,1,-1],[-1,1,1]]) : s.behind ? [[1,1,-1]] : s.under ? [[1,-1,-1]] : s.rear ? [[1,1,1]] : s.plates || s.far || s.plain ? [FRONT] : [FRONT, [-1,-1,1], [1,1,1], [-1,1,1]]){
-      let v = e === FRONT ? 0.6 : s.down ? (e[0] > 0 ? 0.4 : 0) + (e[2] < 0 ? 0.2 : 0) : e[1] < 0 ? 0.4 : 0;
-      for(const j of s.mated) if(j.cams.length) v += (j.s*e[j.a] > 0 ? 1 : 0)*(j.a === up ? 0 : 1) + (j.side*e[j.by.n] > 0 ? 1 : 0);
-      if(s.down && last === e.join() + up) v += 2;                 // no walking round it for nothing
+    const up = s.lie ? 0 : 2;
+    for(const e of s.lie ? (s.behind ? [[1,1,1]] : [[1,-1,1],[1,-1,-1],[1,1,1],[1,1,-1]]) : s.behind ? [[1,1,-1]] : s.under ? [[1,-1,-1]] : s.rear ? [[1,1,1]] : s.plates || s.far || s.plain ? [FRONT] : [FRONT, [-1,-1,1], [1,1,1], [-1,1,1]]){
+      let v = e === FRONT ? 0.6 : (e[1] < 0 ? 0.4 : 0) + (s.lie && e[2] > 0 ? 0.2 : 0);
+      for(const j of s.mated) if(j.cams.length && !(s.lie && j.by.role === 'back')) v += (j.s*e[j.a] > 0 ? 1 : 0)*(j.a === up ? 0 : 1) + (j.side*e[j.by.n] > 0 ? 1 : 0);
+      if(s.part === 'frame' && last === e.join() + up) v += 2;                 // no walking round it for nothing
       if(v > best){ best = v; eye = e; }
     }
     /* apart by enough to see the dowels in the gap */
@@ -3098,11 +3135,10 @@ function booklet(){
       for(const j of joints) if(j.into === p || j.by === p){
         const now = s.mated.includes(j), later = !(born.get(j) < i) || !set.has(j.into) || !set.has(j.by);
         if(j.by === p && j.locks) for(const q of j.locks) marks.push({ p:q, a:p.n, s:j.side, r:camR, kind:now || !later ? 'CAM' : 'HOLE' });
-        /* what is about to go in: the holes waiting for the dowels. The bolts are in theirs already */
-        if(now && j.into === p){ for(const q of j.pins) marks.push({ p:q, a:j.a, s:j.s, r:D }); continue; }
-        if(!later) continue;
+        /* what is about to go in: the holes waiting for it. The connectors are in their ends already */
+                if(!later && !now) continue;
         if(j.into === p){ for(const q of j.pins) marks.push({ p:q, a:j.a, s:j.s, r:D }); for(const q of j.cams) marks.push({ p:q, a:j.a, s:j.s, r:BOLT.d/2 }); }
-        else for(const q of [...(now ? [] : j.pins), ...j.cams]) marks.push({ p:q, a:j.a, s:-j.s, r:D, end:true });
+        else if(!now){ for(const q of j.pins) marks.push({ p:q, a:j.a, s:-j.s, r:D, end:true }); for(const q of j.cams) marks.push({ p:q, a:j.a, s:-j.s, r:BOLT.bore/2, end:true }); }
       }
       T.push({ p, off:off(p), fresh:fresh.has(p) || !!s.lit && s.lit.has(p), marks });
       if(p.pads && (s.glides || s.far)) for(const g of p.pads) T.push({ slab:g, off:off(p) });
@@ -3110,10 +3146,10 @@ function booklet(){
     for(const j of s.mated){
       const a = j.a, bar = (q, s, len, r, bolt, o) => { const lo = q.map(v => v-r), hi = q.map(v => v+r); lo[a] = s > 0 ? q[a] : q[a]-len; hi[a] = s > 0 ? q[a]+len : q[a]; T.push({ pin:{ lo, hi, a, s, r, bolt }, off:o }); };
       for(const q of j.pins) bar(q, -j.s, dowIn(), D, false, off(j.by));
-      for(const q of j.cams) bar(q, j.s, BOLT.reach, 0.11, true, off(j.into));
+      for(const q of j.cams) bar(q, -j.s, BOLT.tip, 0.124, true, off(j.by));
       /* and a dashed line from each to the hole it is for */
       for(const [list, bolt] of [[j.pins, false], [j.cams, true]]) for(const q of list){
-        const u = q[a] + off(j.into)[a] + (bolt ? j.s*BOLT.reach : 0), v = q[a] + off(j.by)[a] - (bolt ? 0 : j.s*dowIn());
+        const u = q[a] + off(j.into)[a], v = q[a] + off(j.by)[a] - j.s*(bolt ? BOLT.tip : dowIn());
         if((v-u)*j.s < 0.05) continue;
         const lo = q.map(w => w-0.01), hi = q.map(w => w+0.01); lo[a] = Math.min(u, v); hi[a] = Math.max(u, v);
         const o = off(j.by).slice(); o[a] = 0;
@@ -3123,8 +3159,8 @@ function booklet(){
     const side = 118, dh = s.plain ? 178 : 0, V = { x:PM+side, y:top+40+dh, w:PW-2*PM-side-4, h:bottom-top-54-dh };
     if(s.plain) detail(P, s.plain === 'wheel' || s.plain === 'lift' ? s.plain : s.bearings ? 'bearing' : 'stop', PM+100, top+52, PW-2*PM-100);
     const view = picture(P, V, T, eye, { up });
-    /* where a cam is, when it is on the side away from us */
-    for(const j of s.mated) if(j.locks) for(const q of j.locks) if(A.soon(j, q)){
+    /* where a pinion is, when it is on the side away from us */
+    for(const j of s.mated) if(j.locks) for(const q of j.locks){
       const o = off(j.by), n = j.by.n, away = j.side*eye[n] < 0, at = q.map((v, k) => v+o[k]);
       if(!away && !view.seen(at, view.order.find(t => t.p === j.by))) continue;
       P.poly(Array.from({ length:16 }, (_, m) => { const w = m/16*2*Math.PI, u = q.map((v, k) => v+o[k]); u[(n+1)%3] += Math.cos(w)*camR; u[(n+2)%3] += Math.sin(w)*camR; return view.to(u); }), away ? { s:'#d33', w:0.7, dash:[1.6,1.4] } : { s:'#d33', w:1.3 });
@@ -3153,13 +3189,13 @@ function booklet(){
     P.words(PM+side-54, top+16, s.title, 11.5, PW-2*PM-side-40);
     let y = top + 52;
     if(s.n > 1){ P.round(PM, y, 74, 20, 10, { f:'#111' }); P.text(PM+37, y+14, 'Make ' + s.n, 10.5, { a:'m', b:true, c:'#ffffff' }); y += 30; }
-    const now = eye.join() + up, turned = last ? last !== now : s.down; last = now;
-    if(turned || s.under){ P.path([['M',PM+3,y+9],['C',PM+3,y-3,PM+21,y-3,PM+21,y+7]], { s:'#1d6fd1', w:1.8 }); P.poly([[PM+21,y+14],[PM+16.5,y+6],[PM+25.5,y+6]], { f:'#1d6fd1' }); P.text(PM+32, y+11, s.down ? (i ? 'Face down, turned' : 'Face down') : s.lift ? 'Standing up' : s.under ? 'From below' : eye[1] > 0 ? 'From the back' : 'Turned', 9, { c:'#1d6fd1' }); y += 24; }
+    const now = eye.join() + up, turned = last ? last !== now : s.lie; last = now;
+    if(turned || s.under){ P.path([['M',PM+3,y+9],['C',PM+3,y-3,PM+21,y-3,PM+21,y+7]], { s:'#1d6fd1', w:1.8 }); P.poly([[PM+21,y+14],[PM+16.5,y+6],[PM+25.5,y+6]], { f:'#1d6fd1' }); P.text(PM+32, y+11, s.lie ? (eye[1] > 0 ? 'On its side, from behind' : 'On its left side') : s.lift ? 'Standing up' : s.under ? 'From below' : eye[1] > 0 ? 'From the back' : 'Turned', 9, { c:'#1d6fd1' }); y += 24; }
     const cams = s.mated.reduce((a,j) => a + j.cams.length, 0), pins = s.mated.reduce((a,j) => a + j.pins.length, 0);
     const need = [['dowel', pins], ['bolt', cams], ['cam', cams], ['hinge', s.hinges || 0], ['plate', s.plates || 0], ['bearing', s.bearings || 0], ['pin', (s.bearings || 0) + (s.stops || 0)], ['glide', s.glides || 0], ['screw', s.screws || 0]].filter(q => q[1]);
     if(need.length){ P.round(PM, y, 82, need.length*23+8, 6, { s:'#999', w:0.8 }); need.forEach(([k, n], m) => { icon(P, k, PM+22, y+15+m*23, 22); P.text(PM+44, y+19+m*23, n + ' ×', 11, { b:true }); }); y += need.length*23 + 18; }
-    const go = s.turn || (s.down ? s.mated.reduce((a,j) => a + (j.locks || []).filter(q => A.soon(j, q)).length, 0) : cams);
-    if(go){ icon(P, 'key', PM+14, y+8, 20); P.text(PM+30, y+7, 'Then turn', 8.5); P.text(PM+30, y+17, go + (go > 1 ? ' cams' : ' cam') + ' tight', 8.5, { b:true }); y += 32; }
+    const go = cams;
+    if(go){ icon(P, 'driver', PM+14, y+8, 20); P.text(PM+30, y+7, 'Then turn', 8.5); P.text(PM+30, y+17, go + (go > 1 ? ' pinions' : ' pinion'), 8.5, { b:true }); y += 32; }
     const kinds = new Map(); if(!s.far) for(const p of s.fresh) kinds.set(no.get(p), [p, ((kinds.get(no.get(p)) || [0,0])[1]) + 1]);
     for(const [k, [p, n]] of [...kinds].sort((a,b) => a[0]-b[0])){
       if(y > bottom-34) break;
@@ -3174,10 +3210,10 @@ function booklet(){
     let y = 460; const say = (b, t) => { P.text(PM, y, b, 12.5, { b:true }); y += 17; y += P.words(PM, y, t, 10.5, PW-2*PM, { c:'#333' }) + 14; };
     say('Fix it to the wall', (S.H >= 27 ? 'This one is tall enough to tip when its drawers and doors are open. Fasten it to a stud with an anti-tip strap before anything goes in it.' : 'If a child could climb on it, fasten it to a stud with an anti-tip strap. Open one drawer at a time.'));
     if(A.doors.length) say('Line up the doors', 'The two screws on each hinge move the door sideways and in and out. Set an even 1/16 in all round.');
-    if(of('cap')) say('Cover the cams', 'Press a cap on each cam that still shows: there are ' + of('cap').qty + '.');
-    say('Go round again', 'Check every cam after a week and turn any that has slackened. Do not force one past its stop: it will strip the board.');
+    if(of('cap')) say('Cover the pinions', 'Press a cap on each pinion that still shows: there are ' + of('cap').qty + '.');
+    say('Go round again', 'Check every pinion after a week and turn any that has slackened. Stop when it is tight: any more will strip the board.');
     if(A.sets.length) say('The drawers', 'The tall back slides along the panel above and keeps a drawer level when it is out. ' + (hw.some(h => h.kind === 'pin') ? 'To take a drawer out, pull its stop pin with pliers first.' : ''));
-    say('Taking it apart', 'Do the steps backwards. Half a turn anticlockwise lets each cam go.');
+    say('Taking it apart', 'Do the steps backwards. Turn the pinions anticlockwise, each a little at a time.');
     foot(P); }
   return pages;
 }
