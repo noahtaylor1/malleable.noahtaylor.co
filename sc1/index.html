@@ -325,8 +325,8 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
    sides have plastic glides tacked under them. It runs back to a panel that closes
    the case behind it, which a drawer always has. None is made wider
    than 48 in: a chamber that would need one is divided evenly.
-   Nor does a shelf run further than that with nothing under it: an open
-   chamber as wide is divided the same way, into pockets.
+   A shelf sags sooner: an open chamber over 36 in is divided the same
+   way, into pockets.
 
    THE DOOR is what a drawer becomes where the chamber is taller than it
    is wide, or its front would be over 12 in tall, or where one is
@@ -360,6 +360,7 @@ const dipK = (along, deep) => Math.min(1, along*0.7/DIP.L, deep*0.3/DIP.D);   //
 const TALL = 24;               // a door taller than this has the scoop where the rest have the corner
 const HANDUP = 60;             // and no higher off the floor than this, if the door comes down to it
 const cornerR = (w, h) => Math.min(FILLET, w*0.45, h*0.45);   // less on a small front
+const SHELF  = 36;             // the widest an open chamber is left; past it, it is pockets
 const DRMAX  = 48;             // the widest a drawer is made; past it, it is divided
 const DRTALL = 12;             // and the tallest; past it, it is a door
 const DRHIGH = 48;             // nor does one go higher off the floor than this; above it, a door
@@ -454,7 +455,7 @@ const PRESETS = [
   ['Credenza', 72,    18, 24, 6,     () => split('x', [
       split('z', [split('x', [drawer(), drawer()], [8, 5]), { ...leaf(), lh:true }], [8, 13]), leaf(),
       leaf(), split('z', [split('x', [drawer(), drawer()], [5, 8]), leaf()], [8, 13])], [13, 21, 21, 13])],
-  ['Media',    84,    18, 22, 6,     () => split('x', [col(2), leaf(false), col(2)], [20, 36, 20])],
+  ['Media',    84,    18, 22, 6,     () => split('x', [col(2), leaf(false), col(2)], [22.5, 36, 22.5])],
   ['Dresser',  60,    20, 36, 4,     () => split('z', [row(2), row(2), row(3)], [11.5, 10, 7.5])],
   ['Wardrobe', 48,    23.5, 84, 3,   () => split('z', [row(2), row(2), leaf(false)], [10.5, 56, 11.5])],
   ['Bookcase', 36,    12, 84, 3,     () => split('z', [row(2), ...Array.from({length:5}, () => leaf(false))], [11, 11.8, 11.8, 11.8, 11.8, 11.8])],
@@ -1114,14 +1115,15 @@ function merge(a, b, dir){
 }
 /* Whether taking out what is picked would leave a drawer wider than one
    is made, or a shelf with too far to go. It is tried on the real thing and put back. */
+const mostOf = n => n.dr && !doorish(n) ? DRMAX + 2*REVEAL : SHELF;
 function tooWide(){
   const was = JSON.stringify(S.tree), pick = S.sel, held = S.edge;
   (edge() ? takeEdge : takeSel)(); build();
-  const over = leaves().some(n => n.cw > DRMAX + 2*REVEAL + 1e-6);
+  const over = leaves().some(n => n.cw > mostOf(n) + 1e-6);
   S.tree = JSON.parse(was); S.sel = pick; S.edge = held; build();
   return over;
 }
-const NOTWIDE = 'That would leave a drawer or a shelf over ' + DRMAX + ' in wide';
+const NOTWIDE = 'That would leave a drawer over ' + DRMAX + ' in wide, or a shelf over ' + SHELF;
 function takeEdge(){
   const e = edge();
   const { n, i } = e, word = edgeWord(n), host = find(n.id).host;
@@ -1219,7 +1221,7 @@ function allDrawers(on){
 }
 function done(msg){
   remake(); reframe(); const cut = snap(); sync();
-  if(msg) say(msg + (cut ? ' - ' + WIDEST : ''));
+  if(msg) say(msg + (cut ? ' - ' + WIDEST[cut] : ''));
 }
 /* how many of each, said */
 function tally(){
@@ -1227,7 +1229,7 @@ function tally(){
   const say = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
   return w || !d ? say(w, 'drawer') + (d ? ', ' + say(d, 'door') : '') : say(d, 'door');
 }
-const WIDEST = DRMAX + ' in is the most a drawer or a shelf spans, so it was divided';
+const WIDEST = { drawer:DRMAX + ' in is the widest a drawer goes, so it was divided', shelf:SHELF + ' in is the most a shelf spans, so it was divided' };
 /* Divide any drawer too wide to make, and any open chamber whose shelf
    would sag. While a hand is still on a size
    the division is provisional: it comes out again if the room shrinks
@@ -1237,13 +1239,13 @@ function divideWide(){
   const all = []; walk(S.tree, (n,p,i) => all.push([n,p,i]));
   const swap = (p, i, n) => { if(p) p.kids[i] = n; else S.tree = n; again = true; };
   for(const [n,p,i] of all) if(!n.kids || n.auto){
-    const one = n.auto ? n.kids[0] : n, room = DRMAX + 2*REVEAL;
+    const one = n.auto ? n.kids[0] : n, whole = { ...one, cw:n.cw, ch:n.ch, top:n.top }, room = mostOf(whole);
     const k = Math.ceil((n.cw + S.t)/(room + S.t) - 1e-6);
     if(k === (n.auto ? n.kids.length : 1)) continue;
     if(k < 2){ swap(p, i, one); continue; }
-    const drawn = one.dr && !doorish({ ...one, cw:n.cw, ch:n.ch });
+    const drawn = room > SHELF;
     const s = split('x', [one, ...Array.from({length:k-1}, () => ({ ...leaf(one.dr), as:one.as, dh:one.dh, ...(one.in && !drawn ? { in:anew(one.in) } : {}) }))]);
-    s.auto = true; for(const q of s.kids) q.o = one.o;
+    s.auto = drawn ? 'drawer' : 'shelf'; for(const q of s.kids) q.o = one.o;
     swap(p, i, s);
   }
   if(again) build();
@@ -1252,13 +1254,16 @@ function divideWide(){
 const anew = n => ({ ...n, id:nid++, ...(n.kids ? { kids:n.kids.map(anew), w:n.w.slice() } : {}) });
 function settleWide(){
   const auto = []; walk(S.tree, n => { if(n.auto) auto.push(n); });
+  const why = auto.some(n => n.auto === 'shelf') ? 'shelf' : 'drawer';
+  /* sizes first, all of them: two in one row both change its count */
+  for(const n of auto){ const { p } = find(n.id); hold(n); if(p) hold(p); }
   for(const n of auto){
     const { p, i } = find(n.id);
-    hold(n); delete n.auto;
-    if(p && p.dir === 'x'){ hold(p); p.kids.splice(i, 1, ...n.kids); p.w.splice(i, 1, ...n.w); }
+    delete n.auto;
+    if(p && p.dir === 'x'){ p.kids.splice(i, 1, ...n.kids); p.w.splice(i, 1, ...n.w); }
   }
   if(auto.length) remake();
-  return auto.length > 0;
+  return auto.length ? why : '';
 }
 
 /* ── the figures ──────────────────────────────────────────────────── */
@@ -2072,7 +2077,7 @@ const pack = n => n.kids ? { id:n.id, dir:n.dir, w:n.w, kids:n.kids.map(pack) } 
 const stateNow = () => JSON.stringify([KEEP.map(k => S[k]), pack(S.tree)]);
 function snap(){
   const cut = settleWide(), s = stateNow();
-  if(cut) say(WIDEST);
+  if(cut) say(WIDEST[cut]);
   if(hi >= 0 && hist[hi] === s) return cut;
   hist = hist.slice(0, hi+1); hist.push(s);
   if(hist.length > 80) hist.shift();
@@ -3434,9 +3439,9 @@ function syncPanel(){
     if(sb && !n.tight) $('h-cell').innerHTML = 'This compartment: ' + inch(sb.n.cw) + ' wide × ' + inch(sb.n.ch) + (isDrawer(n) ? ' front to back.' : ' high.');
     else if(n.in && n.tight) $('h-cell').innerHTML += n.tight === 'low' ? ' <b>Too shallow for its dividers, so they are left out.</b>' : ' <b>Too small now for what is inside, so that is left out.</b>';
     else if(n.in) $('h-cell').innerHTML += ' In ' + subs.filter(c => c.host.id === n.id).length + ' compartments.';
-    if(wide) $('h-cell').innerHTML += ' It stays: without it a drawer or a shelf would be over ' + DRMAX + ' in wide.';
+    if(wide) $('h-cell').innerHTML += ' It stays: without it a drawer would be over ' + DRMAX + ' in wide, or a shelf over ' + SHELF + '.';
   }
-  else $('h-cell').textContent = eg ? 'A ' + edgeWord(eg.n) + (wide ? '. It stays: without it a drawer or a shelf would be over ' + DRMAX + ' in wide.' : '. Remove it and the ' + (find(eg.n.id).host ? 'compartments' : 'chambers') + ' either side become one.')
+  else $('h-cell').textContent = eg ? 'A ' + edgeWord(eg.n) + (wide ? '. It stays: without it a drawer would be over ' + DRMAX + ' in wide, or a shelf over ' + SHELF + '.' : '. Remove it and the ' + (find(eg.n.id).host ? 'compartments' : 'chambers') + ' either side become one.')
     : 'Nothing picked. Click a chamber, or a panel between two.';
   $('h-size').innerHTML = mm(S.W) + ' × ' + mm(S.D) + ' × ' + mm(S.H) + ' mm. The longest unsupported span is ' + inch(spans) + ' in' +
     (spans > 36 ? ' - long for ' + trim(S.t) + ' in sheet under a heavy load. Split it to stiffen it.' : '.');
