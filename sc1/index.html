@@ -361,7 +361,12 @@ const TALL = 24;               // a door taller than this has the scoop where th
 const HANDUP = 60;             // and no higher off the floor than this, if the door comes down to it
 const cornerR = (w, h) => Math.min(FILLET, w*0.45, h*0.45);   // less on a small front
 const SHELF  = 36;             // the widest an open chamber is left; past it, it is pockets
-const DRMAX  = 48;             // the widest a drawer is made; past it, it is divided
+/* 48 in, half a sheet long and all of it wide, is the one figure the sizes
+   turn on. A case over it has a leg in the middle, a drawer that would need
+   more is two, and nothing over it is both ways: tall ones stay that
+   narrow, so that they can be lifted */
+const FULL   = 48;
+const DRMAX  = FULL;           // the widest a drawer is made, with its share of the boards either side; past it, it is divided
 const DRTALL = 12;             // and the tallest; past it, it is a door
 const DRHIGH = 48;             // nor does one go higher off the floor than this; above it, a door
 const DOORW = 30, DOORH = 60;  // the biggest door; past either the chamber stands open
@@ -389,7 +394,6 @@ const SETBACK = 1/4;           // how far behind a door the shelves inside it st
 const LOWEST = 1.25;           // the lowest divider worth putting in a drawer
 const WMIN = 12, DMIN = 12, DMAX = 24, HMIN = 5;
 const FOOTMAX = 24;
-const PROP = 48;               // the widest deck the file leaves unpropped
 const MAXCH = 120;
 /* the sheet and the cutter */
 /* melamine is pressed an inch over the size it is sold as, and the factory
@@ -459,11 +463,12 @@ const PRESETS = [
   ['Dresser',  60,    20, 36, 4,     () => split('z', [row(2), row(2), row(3)], [11.5, 10, 7.5])],
   ['Wardrobe', 48,    23.5, 84, 3,   () => split('z', [row(2), row(2), leaf(false)], [10.5, 56, 11.5])],
   ['Bookcase', 36,    12, 84, 3,     () => split('z', [row(2), ...Array.from({length:5}, () => leaf(false))], [11, 11.8, 11.8, 11.8, 11.8, 11.8])],
-  ['Built-in', 96,    23.5, 95.5, 3.5, () => split('x', [
-      split('z', [leaf(), leaf(), leaf(), leaf(), leaf(false)], [11, 9, 7, 28, 30]),
-      split('z', [row(2), split('x', [col(2,false), col(3,false)], [1,1]), leaf(false)], [11, 50, 24]),
-      split('z', [leaf(), leaf(), leaf(), leaf(), leaf(false)], [11, 9, 7, 28, 30])
-    ], [26, 38, 26])]
+  /* full height, so one 48 in wide: a wall of them is a row of these. At 92
+     it can still be stood up under an 8 ft ceiling */
+  ['Built-in', 48,    23.5, 92, 3.5, () => split('x', [
+      split('z', [leaf(), leaf(), leaf(), leaf(), leaf(false)], [11, 9, 7, 28, 27]),
+      split('z', [leaf(), leaf(false), leaf(false), leaf(false), leaf(false)], [11, 16.5, 16.5, 16.5, 21.5])
+    ], [27, 19])]
 ];
 
 const S = {
@@ -560,8 +565,8 @@ function find(id){
 const stock = () => SHEETS[S.sheet];
 /* the longest piece a sheet will give, and the case that makes */
 const longest = () => stock().L - EDGE*2;
-const wMax = () => longest();
-const hMax = () => longest();
+const wMax = () => S.H > FULL + 1e-6 ? FULL : longest();
+const hMax = () => S.W > FULL + 1e-6 ? FULL : longest();
 const wMinNow = () => Math.max(WMIN, minOf(S.tree, 'x') + 2*S.t);
 const hMinNow = () => Math.max(HMIN, S.foot + 2*S.t + minOf(S.tree, 'z'));
 const footMax = () => Math.min(FOOTMAX, S.H - 2*S.t - minOf(S.tree, 'z'));
@@ -866,14 +871,16 @@ function build(open){
     join(L, p); join(R, p); return p;
   };
   const B = deck('bottom', foot), T = deck('top', H-t);
-  /* a deck wider than the file ever drew one is propped off the floor */
-  const clear = W - 2*t, props = foot >= 1 ? Math.ceil(clear/PROP - 1e-6) - 1 : 0;
+  /* a case over 48 in wide is propped off the floor between its ends */
+  const clear = W - 2*t, props = foot >= 1 ? Math.ceil(W/FULL - 1e-6) - 1 : 0;
   for(let i=1;i<=props;i++){
     const c = x0 + t + clear*i/(props+1);
     join(B, add(parted('Leg', 'leg', 0, 2, [c-t/2,f,0], [c+t/2,e1,foot])));
   }
   const place = (n, ax0, ax1, az0, az1, bd) => {
-    n.cw = ax1-ax0; n.ch = az1-az0; n.top = az1; box.set(n.id, [ax0,ax1,az0,az1]);
+    n.cw = ax1-ax0; n.ch = az1-az0;
+    /* its share of the case: to the outside of a side, or the middle of a divider */
+    n.bay = n.cw + (ax0 < x0+t+1e-6 ? t : t/2) + (ax1 > x1-t-1e-6 ? t : t/2); n.top = az1; box.set(n.id, [ax0,ax1,az0,az1]);
     if(!n.kids){ chamber(n, ax0, ax1, az0, az1, bd); return; }
     const isX = n.dir === 'x', lo = isX ? ax0 : az0, len = isX ? n.cw : n.ch;
     const k = n.kids.length;
@@ -1115,11 +1122,12 @@ function merge(a, b, dir){
 }
 /* Whether taking out what is picked would leave a drawer wider than one
    is made, or a shelf with too far to go. It is tried on the real thing and put back. */
-const mostOf = n => n.dr && !doorish(n) ? DRMAX + 2*REVEAL : SHELF;
+const boxed = n => n.dr && !doorish(n);
+const baysIn = n => Math.ceil((boxed(n) ? n.bay/DRMAX : (n.cw + S.t)/(SHELF + S.t)) - 1e-6);
 function tooWide(){
   const was = JSON.stringify(S.tree), pick = S.sel, held = S.edge;
   (edge() ? takeEdge : takeSel)(); build();
-  const over = leaves().some(n => n.cw > mostOf(n) + 1e-6);
+  const over = leaves().some(n => baysIn(n) > 1);
   S.tree = JSON.parse(was); S.sel = pick; S.edge = held; build();
   return over;
 }
@@ -1239,13 +1247,12 @@ function divideWide(){
   const all = []; walk(S.tree, (n,p,i) => all.push([n,p,i]));
   const swap = (p, i, n) => { if(p) p.kids[i] = n; else S.tree = n; again = true; };
   for(const [n,p,i] of all) if(!n.kids || n.auto){
-    const one = n.auto ? n.kids[0] : n, whole = { ...one, cw:n.cw, ch:n.ch, top:n.top }, room = mostOf(whole);
-    const k = Math.ceil((n.cw + S.t)/(room + S.t) - 1e-6);
+    const one = n.auto ? n.kids[0] : n, whole = { ...one, cw:n.cw, ch:n.ch, top:n.top, bay:n.bay };
+    const k = baysIn(whole);
     if(k === (n.auto ? n.kids.length : 1)) continue;
     if(k < 2){ swap(p, i, one); continue; }
-    const drawn = room > SHELF;
-    const s = split('x', [one, ...Array.from({length:k-1}, () => ({ ...leaf(one.dr), as:one.as, dh:one.dh, ...(one.in && !drawn ? { in:anew(one.in) } : {}) }))]);
-    s.auto = drawn ? 'drawer' : 'shelf'; for(const q of s.kids) q.o = one.o;
+    const s = split('x', [one, ...Array.from({length:k-1}, () => ({ ...leaf(one.dr), as:one.as, dh:one.dh, ...(one.in && !boxed(whole) ? { in:anew(one.in) } : {}) }))]);
+    s.auto = boxed(whole) ? 'drawer' : 'shelf'; for(const q of s.kids) q.o = one.o;
     swap(p, i, s);
   }
   if(again) build();
@@ -1278,7 +1285,8 @@ const range = k => k === 'W' ? [wMinNow(), wMax()] : k === 'H' ? [hMinNow(), hMa
 function setDim(k, v){
   const [lo, hi] = range(k), q = Math.round(v*16)/16;
   S[k] = clamp(q, lo, hi);
-  if(q > hi + 0.05) say(k === 'D' ? '24 in deep is the most' : k === 'foot' ? 'The chambers need the rest'
+  const held = k === 'W' ? S.H > FULL + 1e-6 : k === 'H' && S.W > FULL + 1e-6;
+  if(q > hi + 0.05) say(held ? (k === 'W' ? 'Over ' + FULL + ' in tall, ' + FULL + ' is as wide as it goes' : 'Over ' + FULL + ' in wide, ' + FULL + ' is as tall as it goes') : k === 'D' ? '24 in deep is the most' : k === 'foot' ? 'The chambers need the rest'
     : 'As long as a ' + stock().name + ' sheet will give');
   else if(q < lo - 0.05) say(k === 'foot' ? 'On the floor' : inch(lo) + ' in is the least these chambers allow');
 }
@@ -1297,7 +1305,7 @@ function settle(){
   S.H = Math.max(S.H, Math.min(hMinNow(), hMax()));
 }
 function applyPreset(p){
-  if(p[1] > wMax() || p[3] > hMax()) S.sheet = '5x10';
+  if(Math.max(p[1], p[3]) > longest()) S.sheet = '5x10';
   S.t = 0.75;
   S.tree = p[5](); S.W = p[1]; S.D = p[2]; S.H = p[3]; S.foot = p[4];
   S.sel = leaves()[0].id; S.sub = 0; S.name = p[0];
