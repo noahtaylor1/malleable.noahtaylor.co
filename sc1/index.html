@@ -325,6 +325,8 @@ input[type=range]:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
    sides have plastic glides tacked under them. It runs back to a panel that closes
    the case behind it, which a drawer always has. None is made wider
    than 48 in: a chamber that would need one is divided evenly.
+   Nor does a shelf run further than that with nothing under it: an open
+   chamber as wide is divided the same way, into pockets.
 
    THE DOOR is what a drawer becomes where the chamber is taller than it
    is wide, or its front would be over 12 in tall, or where one is
@@ -1111,15 +1113,15 @@ function merge(a, b, dir){
   return count(a) >= count(b) ? a : b;
 }
 /* Whether taking out what is picked would leave a drawer wider than one
-   is made. It is tried on the real thing and put back. */
+   is made, or a shelf with too far to go. It is tried on the real thing and put back. */
 function tooWide(){
   const was = JSON.stringify(S.tree), pick = S.sel, held = S.edge;
   (edge() ? takeEdge : takeSel)(); build();
-  const over = leaves().some(n => n.dr && !doorish(n) && n.cw > DRMAX + 2*REVEAL + 1e-6);
+  const over = leaves().some(n => n.cw > DRMAX + 2*REVEAL + 1e-6);
   S.tree = JSON.parse(was); S.sel = pick; S.edge = held; build();
   return over;
 }
-const NOTWIDE = 'That would make a drawer wider than ' + DRMAX + ' in';
+const NOTWIDE = 'That would leave a drawer or a shelf over ' + DRMAX + ' in wide';
 function takeEdge(){
   const e = edge();
   const { n, i } = e, word = edgeWord(n), host = find(n.id).host;
@@ -1225,8 +1227,9 @@ function tally(){
   const say = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
   return w || !d ? say(w, 'drawer') + (d ? ', ' + say(d, 'door') : '') : say(d, 'door');
 }
-const WIDEST = DRMAX + ' in is the widest a drawer goes, so it was divided';
-/* Divide any drawer too wide to make. While a hand is still on a size
+const WIDEST = DRMAX + ' in is the most a drawer or a shelf spans, so it was divided';
+/* Divide any drawer too wide to make, and any open chamber whose shelf
+   would sag. While a hand is still on a size
    the division is provisional: it comes out again if the room shrinks
    back. settleWide() keeps it, as a divider like any other. */
 function divideWide(){
@@ -1235,17 +1238,18 @@ function divideWide(){
   const swap = (p, i, n) => { if(p) p.kids[i] = n; else S.tree = n; again = true; };
   for(const [n,p,i] of all) if(!n.kids || n.auto){
     const one = n.auto ? n.kids[0] : n, room = DRMAX + 2*REVEAL;
-    if(!one.dr) continue;
-    /* a door is not divided: too big, it is left off */
-    const k = doorish({ ...one, cw:n.cw, ch:n.ch }) ? 1 : Math.ceil((n.cw + S.t)/(room + S.t) - 1e-6);
+    const k = Math.ceil((n.cw + S.t)/(room + S.t) - 1e-6);
     if(k === (n.auto ? n.kids.length : 1)) continue;
     if(k < 2){ swap(p, i, one); continue; }
-    const s = split('x', [one, ...Array.from({length:k-1}, () => ({ ...leaf(true), as:one.as, dh:one.dh }))]);
+    const drawn = one.dr && !doorish({ ...one, cw:n.cw, ch:n.ch });
+    const s = split('x', [one, ...Array.from({length:k-1}, () => ({ ...leaf(one.dr), as:one.as, dh:one.dh, ...(one.in && !drawn ? { in:anew(one.in) } : {}) }))]);
     s.auto = true; for(const q of s.kids) q.o = one.o;
     swap(p, i, s);
   }
   if(again) build();
 }
+/* what is inside an open one goes into every pocket */
+const anew = n => ({ ...n, id:nid++, ...(n.kids ? { kids:n.kids.map(anew), w:n.w.slice() } : {}) });
 function settleWide(){
   const auto = []; walk(S.tree, n => { if(n.auto) auto.push(n); });
   for(const n of auto){
@@ -3430,9 +3434,9 @@ function syncPanel(){
     if(sb && !n.tight) $('h-cell').innerHTML = 'This compartment: ' + inch(sb.n.cw) + ' wide × ' + inch(sb.n.ch) + (isDrawer(n) ? ' front to back.' : ' high.');
     else if(n.in && n.tight) $('h-cell').innerHTML += n.tight === 'low' ? ' <b>Too shallow for its dividers, so they are left out.</b>' : ' <b>Too small now for what is inside, so that is left out.</b>';
     else if(n.in) $('h-cell').innerHTML += ' In ' + subs.filter(c => c.host.id === n.id).length + ' compartments.';
-    if(wide) $('h-cell').innerHTML += ' It stays: without it a drawer would be wider than ' + DRMAX + ' in.';
+    if(wide) $('h-cell').innerHTML += ' It stays: without it a drawer or a shelf would be over ' + DRMAX + ' in wide.';
   }
-  else $('h-cell').textContent = eg ? 'A ' + edgeWord(eg.n) + (wide ? '. It stays: without it a drawer would be wider than ' + DRMAX + ' in.' : '. Remove it and the ' + (find(eg.n.id).host ? 'compartments' : 'chambers') + ' either side become one.')
+  else $('h-cell').textContent = eg ? 'A ' + edgeWord(eg.n) + (wide ? '. It stays: without it a drawer or a shelf would be over ' + DRMAX + ' in wide.' : '. Remove it and the ' + (find(eg.n.id).host ? 'compartments' : 'chambers') + ' either side become one.')
     : 'Nothing picked. Click a chamber, or a panel between two.';
   $('h-size').innerHTML = mm(S.W) + ' × ' + mm(S.D) + ' × ' + mm(S.H) + ' mm. The longest unsupported span is ' + inch(spans) + ' in' +
     (spans > 36 ? ' - long for ' + trim(S.t) + ' in sheet under a heavy load. Split it to stiffen it.' : '.');
