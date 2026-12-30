@@ -824,6 +824,29 @@ function backs(T, box, X0, X1){
     if(!on(a[0], a[1], b[0], b[1]) || !on(a[2], a[3], b[2], b[3])) continue;
     if(b[4][0] >= a[4][1]-1e-6) b[0] = a[1]; else if(b[4][1] <= a[4][0]+1e-6) b[1] = a[0]; else b[3] = a[2];
   }
+  /* half a divider is too little to screw into, so a piece left with only
+     its foot to hold it has the whole of one; its neighbour had no screws
+     there to lose */
+  const hung = q => {
+    if(near(q[3], top) || near(q[0], X0) || near(q[1], X1)) return true;
+    const x = [], z = [];
+    for(const p of parts) if(p.role !== 'top' && p.role !== 'side' && p.role !== 'back' && !p.box && p.n !== 1 && near(p.hi[1], rear)){
+      const n = p.n, i = n ? 2 : 0, j = 2-i, k = 2-n, mid = (p.lo[n]+p.hi[n])/2, lo = Math.max(p.lo[k], q[j]), hi = Math.min(p.hi[k], q[j+1]);
+      if(mid-q[i] < 0.3 || q[i+1]-mid < 0.3 || hi-lo < 2.4) continue;
+      (n ? z : x).push(mid); (n ? x : z).push(lo, hi);
+    }
+    const wide = (l, d) => l.length && Math.max(...l)-Math.min(...l) > 0.5*d;
+    return wide(x, q[1]-q[0]) && wide(z, q[3]-q[2]);
+  };
+  for(const q of out) if(!hung(q)) for(const i of [0,1]){
+    const was = q[i], to = was + (i ? t/2 : -t/2);
+    if(!near(was, q[4][i] + (i ? t/2 : -t/2))) continue;
+    q[i] = to;
+    const by = out.filter(o => o !== q && on(o[0], o[1], q[0], q[1]) && on(o[2], o[3], q[2], q[3])), held = by.map(hung);
+    const ok = by.every(o => near(o[1-i], was)) && (by.forEach(o => { o[1-i] = to; }), hung(q) && by.every((o,n) => hung(o) || !held[n]));
+    if(ok) break;
+    q[i] = was; for(const o of by) if(near(o[1-i], to)) o[1-i] = was;
+  }
   const made = out.map(q => { const p = parted('Back', 'back', 1, 0, [q[0],y0,q[2]], [q[1],y1,q[3]]); parts.push(p); return p; });
   for(const p of made){
     if(near(p.hi[2], top)) joinBack(T, p, (y0+y1)/2);
